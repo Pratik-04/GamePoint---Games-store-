@@ -2,11 +2,14 @@
 include "config.php";
 require_developer();
 $uid = (int)$_SESSION['user_id'];
+
 if (isset($_GET['delete'])) {
     $id = (int)$_GET['delete'];
     $conn->query("DELETE FROM games WHERE id=$id AND developer_id=$uid");
-    header("Location: dev-manage-games.php"); exit();
+    header("Location: dev-manage-games.php");
+    exit();
 }
+
 $games = $conn->query("SELECT * FROM games WHERE developer_id=$uid ORDER BY id DESC");
 ?>
 <!DOCTYPE html>
@@ -106,7 +109,7 @@ img { max-width: 100%; display: block; }
 
 /* Buttons */
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
   padding: 0.7rem 1.4rem; border-radius: var(--radius-sm);
   font-weight: 600; font-size: 0.95rem;
 }
@@ -122,9 +125,8 @@ img { max-width: 100%; display: block; }
 .btn-secondary:hover { background: var(--bg-card-hover); border-color: var(--accent-cyan); }
 .btn-danger { background: var(--danger); color: white; }
 .btn-success { background: var(--success); color: white; }
-.btn-sm { padding: 0.45rem 1rem; font-size: 0.85rem; }
-.btn-lg { padding: 0.9rem 1.8rem; font-size: 1.05rem; }
-.btn-block { width: 100%; }
+.btn-warning { background: var(--warning); color: #0a0e1a; }
+.btn-sm { padding: 0.4rem 0.85rem; font-size: 0.82rem; }
 
 /* Layout */
 .container { max-width: 1280px; margin: 0 auto; padding: 0 1.5rem; }
@@ -136,87 +138,6 @@ img { max-width: 100%; display: block; }
   border-radius: var(--radius);
   padding: 1.5rem;
 }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 1.5rem;
-}
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
-.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem; }
-
-/* Game card */
-.game-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  transition: var(--transition);
-}
-.game-card:hover {
-  transform: translateY(-6px);
-  border-color: var(--accent-cyan);
-  box-shadow: 0 12px 30px rgba(0,229,255,0.12);
-}
-.game-cover {
-  height: 150px;
-  background: linear-gradient(135deg, #1a2038, #12172b);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 3rem;
-  position: relative;
-  overflow: hidden;
-}
-.game-cover img { width: 100%; height: 100%; object-fit: cover; }
-.game-body { padding: 1.1rem; }
-.game-body h3 { font-size: 1.05rem; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.game-meta { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.6rem; }
-.game-price { color: var(--accent-cyan); font-weight: 700; font-size: 1.1rem; }
-.game-price.free { color: var(--success); }
-.game-actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; flex-wrap: wrap; }
-
-/* Forms */
-.form-group { margin-bottom: 1.1rem; }
-.form-group label { display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; font-weight: 500; }
-.form-control {
-  width: 100%;
-  padding: 0.8rem 1rem;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 0.95rem;
-  transition: var(--transition);
-}
-.form-control:focus { outline: none; border-color: var(--accent-cyan); box-shadow: 0 0 0 3px rgba(0,229,255,0.15); }
-textarea.form-control { min-height: 100px; resize: vertical; }
-select.form-control { cursor: pointer; }
-
-/* Auth box */
-.auth-wrapper {
-  min-height: calc(100vh - 80px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 2rem 1rem;
-}
-.auth-box {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 2.5rem;
-  width: 100%;
-  max-width: 420px;
-}
-.auth-box h1 { text-align: center; margin-bottom: 0.5rem; font-size: 1.6rem; }
-.auth-box .subtitle { text-align: center; color: var(--text-secondary); margin-bottom: 1.75rem; font-size: 0.95rem; }
-
-/* Alerts */
-.alert {
-  padding: 0.85rem 1.1rem;
-  border-radius: var(--radius-sm);
-  margin-bottom: 1.25rem;
-  font-size: 0.9rem;
-}
-.alert-error { background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
-.alert-success { background: rgba(34,197,94,0.15); color: #86efac; border: 1px solid rgba(34,197,94,0.3); }
-.alert-info { background: rgba(0,229,255,0.1); color: var(--accent-cyan); border: 1px solid rgba(0,229,255,0.25); }
 
 /* Tables */
 .table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
@@ -226,109 +147,33 @@ th { background: var(--bg-nav); color: var(--accent-cyan); font-weight: 600; fon
 tr:last-child td { border-bottom: none; }
 tr:hover td { background: var(--bg-card-hover); }
 
-/* Stats */
-.stat-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem;
-  text-align: center;
-}
-.stat-card h2 { font-size: 1.9rem; color: var(--accent-cyan); margin-bottom: 0.3rem; }
-.stat-card p { color: var(--text-secondary); font-size: 0.9rem; }
-
-/* Hero */
-.hero {
-  text-align: center;
-  padding: 4.5rem 1.5rem 3.5rem;
-  background: radial-gradient(ellipse at top, rgba(124,58,237,0.15), transparent 60%);
-}
-.hero h1 {
-  font-size: clamp(2rem, 5vw, 3rem);
-  margin-bottom: 1rem;
-  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-.hero p { color: var(--text-secondary); max-width: 560px; margin: 0 auto 1.75rem; font-size: 1.1rem; }
-.hero-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
-
-/* Filters / chips */
-.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
-.chip {
-  padding: 0.45rem 1rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
+/* Status badges */
+.status {
+  display: inline-block;
+  padding: 0.25rem 0.7rem;
   border-radius: 999px;
-  font-size: 0.875rem;
-  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 600;
 }
-.chip:hover, .chip.active {
-  background: var(--accent-cyan);
-  color: #0a0e1a;
-  border-color: var(--accent-cyan);
-}
+.status-approved { background: rgba(34,197,94,0.15); color: #86efac; }
+.status-pending { background: rgba(245,158,11,0.15); color: #fcd34d; }
+.status-rejected { background: rgba(239,68,68,0.15); color: #fca5a5; }
 
-/* Sidebar layout for admin/dev */
-.dashboard-layout {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 1.5rem;
-  min-height: calc(100vh - 80px);
-}
-.sidebar {
-  background: var(--bg-nav);
-  border-right: 1px solid var(--border);
-  padding: 1.5rem 1rem;
-}
-.sidebar a {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.7rem 1rem;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  margin-bottom: 0.25rem;
-  font-size: 0.95rem;
-}
-.sidebar a:hover, .sidebar a.active {
-  background: var(--bg-card);
-  color: var(--accent-cyan);
-}
-.main-content { padding: 1.5rem 1.5rem 3rem; }
-
-/* Footer */
-.footer {
-  border-top: 1px solid var(--border);
-  padding: 1.5rem;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.9rem;
+/* Action buttons group */
+.actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
 }
 
 /* Utilities */
 .text-center { text-align: center; }
 .text-muted { color: var(--text-muted); }
-.text-secondary { color: var(--text-secondary); }
 .text-cyan { color: var(--accent-cyan); }
-.text-success { color: var(--success); }
-.text-danger { color: var(--danger); }
-.mt-1 { margin-top: 0.5rem; }
-.mt-2 { margin-top: 1rem; }
-.mt-3 { margin-top: 1.5rem; }
-.mb-2 { margin-bottom: 1rem; }
-.mb-3 { margin-bottom: 1.5rem; }
-.flex { display: flex; }
-.flex-between { display: flex; justify-content: space-between; align-items: center; }
-.gap-1 { gap: 0.5rem; }
-.gap-2 { gap: 1rem; }
 
 @media (max-width: 768px) {
-  .dashboard-layout { grid-template-columns: 1fr; }
-  .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
   .nav-links { display: none; }
-  .hero { padding: 3rem 1rem; }
 }
-
   </style>
 </head>
 <body>
@@ -391,23 +236,72 @@ $_page = basename($_SERVER['PHP_SELF']);
 </nav>
 
 <div class="container page">
-<main>
-    <h1 class="section-title">My Games</h1>
+  <main>
+    <div class="flex-between" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;flex-wrap:wrap;gap:1rem;">
+      <h1 class="section-title" style="margin-bottom:0;">My Games</h1>
+      <a href="dev-add-game.php" class="btn btn-primary btn-sm">
+        <i class="fas fa-plus"></i> Add New Game
+      </a>
+    </div>
+
     <div class="table-wrap">
       <table>
-        <thead><tr><th>ID</th><th>Name</th><th>Price</th><th>Category</th><th>Status</th><th>Action</th></tr></thead>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Price</th>
+            <th>Category</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
         <tbody>
           <?php if ($games && $games->num_rows): while ($g = $games->fetch_assoc()): ?>
           <tr>
             <td><?= $g['id'] ?></td>
             <td><?= e($g['name']) ?></td>
-            <td>Rs.<?= number_format($g['price'],2) ?></td>
+            <td>Rs.<?= number_format($g['price'], 2) ?></td>
             <td><?= e($g['category']) ?></td>
-            <td><?= e($g['status']) ?></td>
-            <td><a href="dev-manage-games.php?delete=<?= $g['id'] ?>" class="btn btn-danger btn-sm" onclick="return confirm('Delete?')">Delete</a></td>
+            <td>
+              <?php
+                $status = strtolower($g['status'] ?? 'pending');
+                $statusClass = match($status) {
+                  'approved' => 'status-approved',
+                  'rejected' => 'status-rejected',
+                  default    => 'status-pending'
+                };
+              ?>
+              <span class="status <?= $statusClass ?>"><?= e(ucfirst($status)) ?></span>
+            </td>
+            <td>
+              <div class="actions">
+                <!-- Edit Game -->
+                <a href="dev-edit-game.php?id=<?= $g['id'] ?>" class="btn btn-secondary btn-sm" title="Edit Game">
+                  <i class="fas fa-edit"></i> Edit
+                </a>
+
+                <!-- Add Offer / Discount -->
+                <a href="dev-add-offer.php?game_id=<?= $g['id'] ?>" class="btn btn-warning btn-sm" title="Add Discount Offer">
+                  <i class="fas fa-tags"></i> Offer
+                </a>
+
+                <!-- Delete -->
+                <a href="dev-manage-games.php?delete=<?= $g['id'] ?>" 
+                   class="btn btn-danger btn-sm" 
+                   onclick="return confirm('Are you sure you want to delete this game?')"
+                   title="Delete Game">
+                  <i class="fas fa-trash"></i>
+                </a>
+              </div>
+            </td>
           </tr>
           <?php endwhile; else: ?>
-          <tr><td colspan="6" class="text-center text-muted" style="padding:2rem">No games yet. <a href="dev-add-game.php" class="text-cyan">Add one</a></td></tr>
+          <tr>
+            <td colspan="6" class="text-center text-muted" style="padding:2.5rem">
+              No games yet. <a href="dev-add-game.php" class="text-cyan">Add your first game</a>
+            </td>
+          </tr>
           <?php endif; ?>
         </tbody>
       </table>

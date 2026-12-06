@@ -2,32 +2,49 @@
 include "config.php";
 require_admin();
 $msg = "";
+$err = "";
 
 if (isset($_GET['delete'])) {
     $id = (int)$_GET['delete'];
     $conn->query("DELETE FROM games WHERE id=$id");
-    header("Location: admin-games.php"); exit();
+    header("Location: admin-games.php");
+    exit();
 }
+
 if (isset($_POST['add'])) {
-    $name = trim($_POST['name']);
-    $desc = trim($_POST['description']??'');
-    $price = (float)$_POST['price'];
-    $cat = trim($_POST['category']??'Action');
-    $img = 'default.jpg';
-    if (isset($_FILES['image']) && $_FILES['image']['error']===0) {
-        $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
-        if (in_array($ext,['jpg','jpeg','png','gif','webp'])) {
-            $img = uniqid('g_') . '.' . $ext;
-            move_uploaded_file($_FILES['image']['tmp_name'], __DIR__.'/uploads/'.$img);
+    $name  = trim($_POST['name'] ?? '');
+    $desc  = trim($_POST['description'] ?? '');
+    $price = (float)($_POST['price'] ?? 0);
+    $cats  = $_POST['categories'] ?? [];
+    $cat   = is_array($cats) ? implode(',', array_map('trim', $cats)) : '';
+    $img   = 'default.jpg';
+
+    if (!$name) {
+        $err = "Name is required.";
+    } elseif (empty($cats)) {
+        $err = "Please select at least one category.";
+    } else {
+        if (isset($_FILES['image']) && $_FILES['image']['error'] === 0) {
+            $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
+            if (in_array($ext, ['jpg','jpeg','png','gif','webp'])) {
+                $img = uniqid('g_') . '.' . $ext;
+                move_uploaded_file($_FILES['image']['tmp_name'], __DIR__ . '/uploads/' . $img);
+            }
         }
+        $dev = (int)$_SESSION['user_id'];
+        $stmt = $conn->prepare("INSERT INTO games (name,description,price,image,category,developer_id,status) VALUES (?,?,?,?,?,?,'approved')");
+        $stmt->bind_param("ssdssi", $name, $desc, $price, $img, $cat, $dev);
+        if ($stmt->execute()) {
+            $msg = "Game added successfully!";
+        } else {
+            $err = "Failed to add game.";
+        }
+        $stmt->close();
     }
-    $dev = (int)$_SESSION['user_id'];
-    $stmt = $conn->prepare("INSERT INTO games (name,description,price,image,category,developer_id,status) VALUES (?,?,?,?,?,?,'approved')");
-    $stmt->bind_param("ssdssi", $name, $desc, $price, $img, $cat, $dev);
-    $stmt->execute();
-    $msg = "Game added!";
 }
+
 $games = $conn->query("SELECT g.*, u.name AS dev FROM games g LEFT JOIN users u ON g.developer_id=u.id ORDER BY g.id DESC");
+$all_categories = ['Action','RPG','Racing','Puzzle','MOBA','Adventure','Sports','Horror','Strategy'];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -141,10 +158,7 @@ img { max-width: 100%; display: block; }
 }
 .btn-secondary:hover { background: var(--bg-card-hover); border-color: var(--accent-cyan); }
 .btn-danger { background: var(--danger); color: white; }
-.btn-success { background: var(--success); color: white; }
 .btn-sm { padding: 0.45rem 1rem; font-size: 0.85rem; }
-.btn-lg { padding: 0.9rem 1.8rem; font-size: 1.05rem; }
-.btn-block { width: 100%; }
 
 /* Layout */
 .container { max-width: 1280px; margin: 0 auto; padding: 0 1.5rem; }
@@ -154,47 +168,20 @@ img { max-width: 100%; display: block; }
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1.5rem;
+  padding: 1.75rem;
 }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 1.5rem;
-}
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
-.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem; }
+.mb-3 { margin-bottom: 1.5rem; }
 
-/* Game card */
-.game-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  transition: var(--transition);
+/* Form layout - two columns */
+.form-layout {
+  display: grid;
+  grid-template-columns: 1fr 260px;
+  gap: 2rem;
+  align-items: start;
 }
-.game-card:hover {
-  transform: translateY(-6px);
-  border-color: var(--accent-cyan);
-  box-shadow: 0 12px 30px rgba(0,229,255,0.12);
-}
-.game-cover {
-  height: 150px;
-  background: linear-gradient(135deg, #1a2038, #12172b);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 3rem;
-  position: relative;
-  overflow: hidden;
-}
-.game-cover img { width: 100%; height: 100%; object-fit: cover; }
-.game-body { padding: 1.1rem; }
-.game-body h3 { font-size: 1.05rem; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.game-meta { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.6rem; }
-.game-price { color: var(--accent-cyan); font-weight: 700; font-size: 1.1rem; }
-.game-price.free { color: var(--success); }
-.game-actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; flex-wrap: wrap; }
 
 /* Forms */
-.form-group { margin-bottom: 1.1rem; }
+.form-group { margin-bottom: 1.15rem; }
 .form-group label { display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; font-weight: 500; }
 .form-control {
   width: 100%;
@@ -208,24 +195,92 @@ img { max-width: 100%; display: block; }
 }
 .form-control:focus { outline: none; border-color: var(--accent-cyan); box-shadow: 0 0 0 3px rgba(0,229,255,0.15); }
 textarea.form-control { min-height: 100px; resize: vertical; }
-select.form-control { cursor: pointer; }
 
-/* Auth box */
-.auth-wrapper {
-  min-height: calc(100vh - 80px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 2rem 1rem;
+/* Category chips */
+.category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.35rem;
 }
-.auth-box {
-  background: var(--bg-card);
+.category-chips input[type="checkbox"] { display: none; }
+.category-chips label {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 1rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: var(--transition);
+  user-select: none;
+  margin: 0;
+}
+.category-chips label:hover {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+.category-chips input[type="checkbox"]:checked + label {
+  background: linear-gradient(135deg, var(--accent-cyan), #00b8d4);
+  color: #0a0e1a;
+  border-color: transparent;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(0,229,255,0.25);
+}
+
+/* Image preview */
+.image-preview-box {
+  background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 2.5rem;
-  width: 100%;
-  max-width: 420px;
+  padding: 1rem;
+  text-align: center;
+  position: sticky;
+  top: 90px;
 }
-.auth-box h1 { text-align: center; margin-bottom: 0.5rem; font-size: 1.6rem; }
-.auth-box .subtitle { text-align: center; color: var(--text-secondary); margin-bottom: 1.75rem; font-size: 0.95rem; }
+.image-preview-box h4 {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.85rem;
+  font-weight: 500;
+}
+.preview-frame {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: linear-gradient(135deg, #1a2038, #0f1424);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border);
+}
+.preview-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+}
+.preview-frame .placeholder {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+.preview-frame .placeholder i {
+  font-size: 2rem;
+  opacity: 0.5;
+}
+.preview-filename {
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  word-break: break-all;
+}
 
 /* Alerts */
 .alert {
@@ -236,7 +291,6 @@ select.form-control { cursor: pointer; }
 }
 .alert-error { background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
 .alert-success { background: rgba(34,197,94,0.15); color: #86efac; border: 1px solid rgba(34,197,94,0.3); }
-.alert-info { background: rgba(0,229,255,0.1); color: var(--accent-cyan); border: 1px solid rgba(0,229,255,0.25); }
 
 /* Tables */
 .table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
@@ -246,109 +300,16 @@ th { background: var(--bg-nav); color: var(--accent-cyan); font-weight: 600; fon
 tr:last-child td { border-bottom: none; }
 tr:hover td { background: var(--bg-card-hover); }
 
-/* Stats */
-.stat-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem;
-  text-align: center;
-}
-.stat-card h2 { font-size: 1.9rem; color: var(--accent-cyan); margin-bottom: 0.3rem; }
-.stat-card p { color: var(--text-secondary); font-size: 0.9rem; }
-
-/* Hero */
-.hero {
-  text-align: center;
-  padding: 4.5rem 1.5rem 3.5rem;
-  background: radial-gradient(ellipse at top, rgba(124,58,237,0.15), transparent 60%);
-}
-.hero h1 {
-  font-size: clamp(2rem, 5vw, 3rem);
-  margin-bottom: 1rem;
-  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-.hero p { color: var(--text-secondary); max-width: 560px; margin: 0 auto 1.75rem; font-size: 1.1rem; }
-.hero-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
-
-/* Filters / chips */
-.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
-.chip {
-  padding: 0.45rem 1rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 0.875rem;
-  color: var(--text-secondary);
-}
-.chip:hover, .chip.active {
-  background: var(--accent-cyan);
-  color: #0a0e1a;
-  border-color: var(--accent-cyan);
-}
-
-/* Sidebar layout for admin/dev */
-.dashboard-layout {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 1.5rem;
-  min-height: calc(100vh - 80px);
-}
-.sidebar {
-  background: var(--bg-nav);
-  border-right: 1px solid var(--border);
-  padding: 1.5rem 1rem;
-}
-.sidebar a {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.7rem 1rem;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  margin-bottom: 0.25rem;
-  font-size: 0.95rem;
-}
-.sidebar a:hover, .sidebar a.active {
-  background: var(--bg-card);
-  color: var(--accent-cyan);
-}
-.main-content { padding: 1.5rem 1.5rem 3rem; }
-
-/* Footer */
-.footer {
-  border-top: 1px solid var(--border);
-  padding: 1.5rem;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.9rem;
-}
-
-/* Utilities */
-.text-center { text-align: center; }
-.text-muted { color: var(--text-muted); }
-.text-secondary { color: var(--text-secondary); }
-.text-cyan { color: var(--accent-cyan); }
-.text-success { color: var(--success); }
-.text-danger { color: var(--danger); }
-.mt-1 { margin-top: 0.5rem; }
-.mt-2 { margin-top: 1rem; }
-.mt-3 { margin-top: 1.5rem; }
-.mb-2 { margin-bottom: 1rem; }
-.mb-3 { margin-bottom: 1.5rem; }
-.flex { display: flex; }
-.flex-between { display: flex; justify-content: space-between; align-items: center; }
-.gap-1 { gap: 0.5rem; }
-.gap-2 { gap: 1rem; }
-
 @media (max-width: 768px) {
-  .dashboard-layout { grid-template-columns: 1fr; }
-  .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
   .nav-links { display: none; }
-  .hero { padding: 3rem 1rem; }
+  .form-layout {
+    grid-template-columns: 1fr;
+  }
+  .image-preview-box {
+    position: static;
+    order: -1;
+  }
 }
-
   </style>
 </head>
 <body>
@@ -411,42 +372,97 @@ $_page = basename($_SERVER['PHP_SELF']);
 </nav>
 
 <div class="container page">
-<main>
+  <main>
     <h1 class="section-title">Manage Games</h1>
-    <?php if ($msg): ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>
 
+    <?php if ($msg): ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>
+    <?php if ($err): ?><div class="alert alert-error"><?= e($err) ?></div><?php endif; ?>
+
+    <!-- Add New Game Form -->
     <div class="card mb-3">
-      <h3 class="mb-2">Add New Game</h3>
+      <h3 style="margin-bottom:1.25rem;font-size:1.2rem;">Add New Game</h3>
+      
       <form method="POST" enctype="multipart/form-data">
-        <div class="grid-2">
-          <div class="form-group"><label>Name</label><input type="text" name="name" class="form-control" required></div>
-          <div class="form-group"><label>Price</label><input type="number" name="price" class="form-control" step="0.01" min="0" value="0"></div>
-          <div class="form-group"><label>Category</label>
-            <select name="category" class="form-control">
-              <?php foreach(['Action','RPG','Racing','Puzzle','MOBA','Adventure','Sports','Horror','Strategy'] as $c): ?>
-                <option><?= $c ?></option>
-              <?php endforeach; ?>
-            </select>
+        <div class="form-layout">
+          
+          <!-- LEFT: Form fields -->
+          <div>
+            <div class="form-group">
+              <label>Game Name</label>
+              <input type="text" name="name" class="form-control" required>
+            </div>
+
+            <div class="form-group">
+              <label>Description</label>
+              <textarea name="description" class="form-control"></textarea>
+            </div>
+
+            <div class="form-group">
+              <label>Price (0 = free)</label>
+              <input type="number" name="price" class="form-control" step="0.01" min="0" value="0">
+            </div>
+
+            <div class="form-group">
+              <label>Categories <span style="color:var(--text-muted);font-weight:400">(select one or more)</span></label>
+              <div class="category-chips">
+                <?php foreach ($all_categories as $c): ?>
+                  <input type="checkbox" name="categories[]" id="cat_<?= strtolower($c) ?>" value="<?= e($c) ?>">
+                  <label for="cat_<?= strtolower($c) ?>"><?= e($c) ?></label>
+                <?php endforeach; ?>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Cover Image</label>
+              <input type="file" name="image" id="imageInput" class="form-control" accept="image/*">
+            </div>
+
+            <button type="submit" name="add" class="btn btn-primary">Add Game</button>
           </div>
-          <div class="form-group"><label>Image</label><input type="file" name="image" class="form-control" accept="image/*"></div>
+
+          <!-- RIGHT: Image Preview -->
+          <div class="image-preview-box">
+            <h4>Cover Preview</h4>
+            <div class="preview-frame" id="previewFrame">
+              <div class="placeholder" id="previewPlaceholder">
+                <i class="fas fa-image"></i>
+                <span>No image selected</span>
+              </div>
+              <img id="previewImg" src="" alt="Preview">
+            </div>
+            <div class="preview-filename" id="previewFilename"></div>
+          </div>
+
         </div>
-        <div class="form-group"><label>Description</label><textarea name="description" class="form-control"></textarea></div>
-        <button type="submit" name="add" class="btn btn-primary">Add Game</button>
       </form>
     </div>
 
+    <!-- Games Table -->
     <div class="table-wrap">
       <table>
-        <thead><tr><th>ID</th><th>Name</th><th>Price</th><th>Category</th><th>Dev</th><th>Action</th></tr></thead>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Price</th>
+            <th>Category</th>
+            <th>Dev</th>
+            <th>Action</th>
+          </tr>
+        </thead>
         <tbody>
           <?php while ($g = $games->fetch_assoc()): ?>
           <tr>
             <td><?= $g['id'] ?></td>
             <td><?= e($g['name']) ?></td>
-            <td>Rs.<?= number_format($g['price'],2) ?></td>
+            <td>Rs.<?= number_format($g['price'], 2) ?></td>
             <td><?= e($g['category']) ?></td>
-            <td><?= e($g['dev']??'-') ?></td>
-            <td><a href="admin-games.php?delete=<?= $g['id'] ?>" class="btn btn-danger btn-sm" onclick="return confirm('Delete?')">Delete</a></td>
+            <td><?= e($g['dev'] ?? '-') ?></td>
+            <td>
+              <a href="admin-games.php?delete=<?= $g['id'] ?>" 
+                 class="btn btn-danger btn-sm" 
+                 onclick="return confirm('Delete this game?')">Delete</a>
+            </td>
           </tr>
           <?php endwhile; ?>
         </tbody>
@@ -454,5 +470,30 @@ $_page = basename($_SERVER['PHP_SELF']);
     </div>
   </main>
 </div>
+
+<script>
+document.getElementById('imageInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  const img = document.getElementById('previewImg');
+  const placeholder = document.getElementById('previewPlaceholder');
+  const filename = document.getElementById('previewFilename');
+
+  if (file && file.type.startsWith('image/')) {
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      img.src = ev.target.result;
+      img.style.display = 'block';
+      placeholder.style.display = 'none';
+      filename.textContent = file.name;
+    };
+    reader.readAsDataURL(file);
+  } else {
+    img.src = '';
+    img.style.display = 'none';
+    placeholder.style.display = 'flex';
+    filename.textContent = '';
+  }
+});
+</script>
 </body>
 </html>

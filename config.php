@@ -98,4 +98,6 @@ function initials($name) {
     if (isset($parts[1])) $ini .= strtoupper(substr($parts[1], 0, 1));
     return $ini;
 }
+
+
 ?>
