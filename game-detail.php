@@ -3,10 +3,14 @@ include "config.php";
 $user = current_user();
 $id = (int)($_GET['id'] ?? 0);
 $res = $conn->query("SELECT g.*, u.name AS dev_name FROM games g LEFT JOIN users u ON g.developer_id=u.id WHERE g.id=$id");
-if (!$res || $res->num_rows == 0) { header("Location: games.php"); exit(); }
+if (!$res || $res->num_rows == 0) {
+    header("Location: games.php");
+    exit();
+}
 $g = $res->fetch_assoc();
-
-$owned = false; $in_cart = false; $in_wish = false;
+$owned = false;
+$in_cart = false;
+$in_wish = false;
 if ($user) {
     $uid = (int)$user['id'];
     $owned = $conn->query("SELECT id FROM library WHERE user_id=$uid AND game_id=$id")->num_rows > 0;
@@ -334,7 +338,6 @@ tr:hover td { background: var(--bg-card-hover); }
   .nav-links { display: none; }
   .hero { padding: 3rem 1rem; }
 }
-
   </style>
 </head>
 <body>
@@ -398,22 +401,46 @@ $_page = basename($_SERVER['PHP_SELF']);
 
 <div class="container page">
   <a href="games.php" class="text-cyan mb-2" style="display:inline-block">&larr; Back to Games</a>
-  <div class="card" style="display:flex;gap:2rem;flex-wrap:wrap">
-    <div style="width:320px;max-width:100%">
-      <div class="game-cover" style="height:220px;border-radius:var(--radius)">
-        <img src="uploads/<?= e($g['image']) ?>" onerror="this.style.display='none';this.parentElement.innerHTML='🎮';" style="border-radius:var(--radius)">
+
+  <div class="card" style="display:flex; gap:2rem; flex-wrap:wrap; align-items:stretch;">
+    
+    <!-- Left: Tall vertical image -->
+    <div style="width:280px; max-width:100%; flex-shrink:0;">
+      <div class="game-cover" style="height:100%; min-height:380px; border-radius:var(--radius); overflow:hidden;">
+        <img src="uploads/<?= e($g['image']) ?>" 
+             onerror="this.style.display='none';this.parentElement.innerHTML='🎮';" 
+             style="width:100%; height:100%; object-fit:cover; border-radius:var(--radius);">
       </div>
     </div>
-    <div style="flex:1;min-width:260px">
-      <h1><?= e($g['name']) ?></h1>
-      <p class="game-price <?= $g['price']==0?'free':'' ?>" style="font-size:1.5rem;margin:0.75rem 0">
+
+    <!-- Right: Game info -->
+    <div style="flex:1; min-width:260px; display:flex; flex-direction:column;">
+      <h1 style="margin-bottom:0.25rem;"><?= e($g['name']) ?></h1>
+
+      <?php if ($g['dev_name']): ?>
+        <p class="text-secondary" style="margin-bottom:0.75rem;">
+          <i class="fas fa-code"></i>
+          <a href="dev-all-games.php?id=<?= (int)$g['developer_id'] ?>" 
+             class="text-cyan" 
+             style="text-decoration:underline;">
+            <?= e($g['dev_name']) ?>
+          </a>
+        </p>
+      <?php endif; ?>
+
+      <p class="game-price <?= $g['price']==0?'free':'' ?>" style="font-size:1.5rem; margin:0.5rem 0;">
         <?= $g['price']==0 ? 'FREE' : 'Rs. '.number_format($g['price'],2) ?>
       </p>
-      <p class="text-secondary mb-2"><i class="fas fa-tag"></i> <?= e($g['category']) ?>
-        <?php if ($g['dev_name']): ?> &nbsp;·&nbsp; <i class="fas fa-code"></i> <?= e($g['dev_name']) ?><?php endif; ?>
+
+      <p class="text-secondary mb-2">
+        <i class="fas fa-tag"></i> <?= e($g['category']) ?>
       </p>
-      <p class="text-secondary" style="line-height:1.7;margin:1rem 0"><?= e($g['description'] ?: 'No description available.') ?></p>
-      <div class="flex gap-1 mt-3" style="flex-wrap:wrap">
+
+      <p class="text-secondary" style="line-height:1.7; margin:1rem 0; flex:1;">
+        <?= e($g['description'] ?: 'No description available.') ?>
+      </p>
+
+      <div class="flex gap-1 mt-3" style="flex-wrap:wrap;">
         <?php if ($user): ?>
           <?php if ($owned): ?>
             <a href="library.php" class="btn btn-success"><i class="fas fa-check"></i> In Library</a>
@@ -422,6 +449,7 @@ $_page = basename($_SERVER['PHP_SELF']);
           <?php else: ?>
             <a href="games.php?add=<?= $g['id'] ?>" class="btn btn-primary"><i class="fas fa-cart-plus"></i> Add to Cart</a>
           <?php endif; ?>
+
           <?php if (!$in_wish && !$owned): ?>
             <a href="games.php?wish=<?= $g['id'] ?>" class="btn btn-secondary"><i class="fas fa-heart"></i> Wishlist</a>
           <?php endif; ?>
@@ -432,6 +460,7 @@ $_page = basename($_SERVER['PHP_SELF']);
     </div>
   </div>
 </div>
+
 <footer class="footer">&copy; <?= date('Y') ?> GamePoint</footer>
 </body>
 </html>

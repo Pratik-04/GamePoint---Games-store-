@@ -9,9 +9,10 @@ $cart = []; $total = 0;
 while ($r = $items->fetch_assoc()) { $cart[] = $r; $total += $r['price']; }
 if (empty($cart)) { header("Location: cart.php"); exit(); }
 
-if (isset($_POST['pay'])) {
+// Demo payment for non-eSewa methods
+if (isset($_POST['pay']) && ($_POST['method'] ?? '') !== 'esewa') {
     $uuid = uniqid('txn_', true);
-    $method = $_POST['method'] ?? 'esewa';
+    $method = $_POST['method'] ?? 'card';
     $stmt = $conn->prepare("INSERT INTO payments (user_id, transaction_uuid, amount, status, payment_method) VALUES (?,?,?,'COMPLETED',?)");
     $stmt->bind_param("isds", $uid, $uuid, $total, $method);
     $stmt->execute();
@@ -27,6 +28,32 @@ if (isset($_POST['pay'])) {
     header("Location: order-confirmed.php?txn=".urlencode($uuid));
     exit();
 }
+
+/* ========== eSewa Sandbox Config ========== */
+$product_code = 'EPAYTEST';
+$secret_key   = '8gBm/:&EnhH.1/q';
+$esewa_url    = 'https://rc-epay.esewa.com.np/api/epay/main/v2/form';
+
+$transaction_uuid = 'GP-' . strtoupper(uniqid());
+$total_str = number_format($total, 2, '.', '');
+
+$base_url    = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" . $_SERVER['HTTP_HOST'] . dirname($_SERVER['SCRIPT_NAME']);
+$base_url    = rtrim($base_url, '/\\');
+$success_url = $base_url . '/payment-success.php';
+$failure_url = $base_url . '/payment-failure.php';
+
+// Signature
+$message   = "total_amount=$total_str,transaction_uuid=$transaction_uuid,product_code=$product_code";
+$signature = base64_encode(hash_hmac('sha256', $message, $secret_key, true));
+
+// Store pending payment in session
+$_SESSION['esewa_pending'] = [
+    'user_id'          => $uid,
+    'cart'             => $cart,
+    'total'            => $total,
+    'total_str'        => $total_str,
+    'transaction_uuid' => $transaction_uuid
+];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -54,7 +81,6 @@ if (isset($_POST['pay'])) {
   --transition: all 0.25s ease;
   --success: #22c55e;
   --danger: #ef4444;
-  --warning: #f59e0b;
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
@@ -66,9 +92,6 @@ body {
 }
 a { text-decoration: none; color: inherit; transition: var(--transition); }
 button, .btn { cursor: pointer; border: none; font-family: inherit; transition: var(--transition); }
-img { max-width: 100%; display: block; }
-
-/* Navbar */
 .navbar {
   background: var(--bg-nav);
   border-bottom: 1px solid var(--border);
@@ -123,8 +146,6 @@ img { max-width: 100%; display: block; }
   display: flex; align-items: center; justify-content: center;
   font-weight: 600; font-size: 0.9rem;
 }
-
-/* Buttons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
   padding: 0.7rem 1.4rem; border-radius: var(--radius-sm);
@@ -140,13 +161,9 @@ img { max-width: 100%; display: block; }
   border: 1px solid var(--border);
 }
 .btn-secondary:hover { background: var(--bg-card-hover); border-color: var(--accent-cyan); }
-.btn-danger { background: var(--danger); color: white; }
-.btn-success { background: var(--success); color: white; }
 .btn-sm { padding: 0.45rem 1rem; font-size: 0.85rem; }
 .btn-lg { padding: 0.9rem 1.8rem; font-size: 1.05rem; }
 .btn-block { width: 100%; }
-
-/* Layout */
 .container { max-width: 1280px; margin: 0 auto; padding: 0 1.5rem; }
 .page { padding: 2rem 0 4rem; min-height: calc(100vh - 140px); }
 .section-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.25rem; }
@@ -156,44 +173,6 @@ img { max-width: 100%; display: block; }
   border-radius: var(--radius);
   padding: 1.5rem;
 }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 1.5rem;
-}
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
-.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem; }
-
-/* Game card */
-.game-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  transition: var(--transition);
-}
-.game-card:hover {
-  transform: translateY(-6px);
-  border-color: var(--accent-cyan);
-  box-shadow: 0 12px 30px rgba(0,229,255,0.12);
-}
-.game-cover {
-  height: 150px;
-  background: linear-gradient(135deg, #1a2038, #12172b);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 3rem;
-  position: relative;
-  overflow: hidden;
-}
-.game-cover img { width: 100%; height: 100%; object-fit: cover; }
-.game-body { padding: 1.1rem; }
-.game-body h3 { font-size: 1.05rem; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.game-meta { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.6rem; }
-.game-price { color: var(--accent-cyan); font-weight: 700; font-size: 1.1rem; }
-.game-price.free { color: var(--success); }
-.game-actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; flex-wrap: wrap; }
-
-/* Forms */
 .form-group { margin-bottom: 1.1rem; }
 .form-group label { display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; font-weight: 500; }
 .form-control {
@@ -204,151 +183,15 @@ img { max-width: 100%; display: block; }
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-size: 0.95rem;
-  transition: var(--transition);
 }
-.form-control:focus { outline: none; border-color: var(--accent-cyan); box-shadow: 0 0 0 3px rgba(0,229,255,0.15); }
-textarea.form-control { min-height: 100px; resize: vertical; }
-select.form-control { cursor: pointer; }
-
-/* Auth box */
-.auth-wrapper {
-  min-height: calc(100vh - 80px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 2rem 1rem;
-}
-.auth-box {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 2.5rem;
-  width: 100%;
-  max-width: 420px;
-}
-.auth-box h1 { text-align: center; margin-bottom: 0.5rem; font-size: 1.6rem; }
-.auth-box .subtitle { text-align: center; color: var(--text-secondary); margin-bottom: 1.75rem; font-size: 0.95rem; }
-
-/* Alerts */
-.alert {
-  padding: 0.85rem 1.1rem;
-  border-radius: var(--radius-sm);
-  margin-bottom: 1.25rem;
-  font-size: 0.9rem;
-}
-.alert-error { background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
-.alert-success { background: rgba(34,197,94,0.15); color: #86efac; border: 1px solid rgba(34,197,94,0.3); }
-.alert-info { background: rgba(0,229,255,0.1); color: var(--accent-cyan); border: 1px solid rgba(0,229,255,0.25); }
-
-/* Tables */
-.table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
-table { width: 100%; border-collapse: collapse; background: var(--bg-card); }
-th, td { padding: 0.95rem 1.1rem; text-align: left; border-bottom: 1px solid var(--border); }
-th { background: var(--bg-nav); color: var(--accent-cyan); font-weight: 600; font-size: 0.9rem; }
-tr:last-child td { border-bottom: none; }
-tr:hover td { background: var(--bg-card-hover); }
-
-/* Stats */
-.stat-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem;
-  text-align: center;
-}
-.stat-card h2 { font-size: 1.9rem; color: var(--accent-cyan); margin-bottom: 0.3rem; }
-.stat-card p { color: var(--text-secondary); font-size: 0.9rem; }
-
-/* Hero */
-.hero {
-  text-align: center;
-  padding: 4.5rem 1.5rem 3.5rem;
-  background: radial-gradient(ellipse at top, rgba(124,58,237,0.15), transparent 60%);
-}
-.hero h1 {
-  font-size: clamp(2rem, 5vw, 3rem);
-  margin-bottom: 1rem;
-  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-.hero p { color: var(--text-secondary); max-width: 560px; margin: 0 auto 1.75rem; font-size: 1.1rem; }
-.hero-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
-
-/* Filters / chips */
-.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
-.chip {
-  padding: 0.45rem 1rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 0.875rem;
-  color: var(--text-secondary);
-}
-.chip:hover, .chip.active {
-  background: var(--accent-cyan);
-  color: #0a0e1a;
-  border-color: var(--accent-cyan);
-}
-
-/* Sidebar layout for admin/dev */
-.dashboard-layout {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 1.5rem;
-  min-height: calc(100vh - 80px);
-}
-.sidebar {
-  background: var(--bg-nav);
-  border-right: 1px solid var(--border);
-  padding: 1.5rem 1rem;
-}
-.sidebar a {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.7rem 1rem;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  margin-bottom: 0.25rem;
-  font-size: 0.95rem;
-}
-.sidebar a:hover, .sidebar a.active {
-  background: var(--bg-card);
-  color: var(--accent-cyan);
-}
-.main-content { padding: 1.5rem 1.5rem 3rem; }
-
-/* Footer */
-.footer {
-  border-top: 1px solid var(--border);
-  padding: 1.5rem;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.9rem;
-}
-
-/* Utilities */
-.text-center { text-align: center; }
+.form-control:focus { outline: none; border-color: var(--accent-cyan); }
+.text-cyan { color: var(--accent-cyan); }
 .text-muted { color: var(--text-muted); }
 .text-secondary { color: var(--text-secondary); }
-.text-cyan { color: var(--accent-cyan); }
-.text-success { color: var(--success); }
-.text-danger { color: var(--danger); }
-.mt-1 { margin-top: 0.5rem; }
 .mt-2 { margin-top: 1rem; }
 .mt-3 { margin-top: 1.5rem; }
-.mb-2 { margin-bottom: 1rem; }
-.mb-3 { margin-bottom: 1.5rem; }
-.flex { display: flex; }
 .flex-between { display: flex; justify-content: space-between; align-items: center; }
-.gap-1 { gap: 0.5rem; }
-.gap-2 { gap: 1rem; }
-
-@media (max-width: 768px) {
-  .dashboard-layout { grid-template-columns: 1fr; }
-  .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
-  .nav-links { display: none; }
-  .hero { padding: 3rem 1rem; }
-}
-
+@media (max-width: 768px) { .nav-links { display: none; } }
   </style>
 </head>
 <body>
@@ -366,45 +209,31 @@ $_page = basename($_SERVER['PHP_SELF']);
     </a>
     <div class="nav-links">
       <?php if ($_role === 'admin'): ?>
-        <a href="admin-dashboard.php" class="<?= $_page=='admin-dashboard.php'?'active':'' ?>">Dashboard</a>
-        <a href="admin-games.php" class="<?= $_page=='admin-games.php'?'active':'' ?>">Games</a>
-        <a href="admin-users.php" class="<?= $_page=='admin-users.php'?'active':'' ?>">Users</a>
-        <a href="admin-orders.php" class="<?= $_page=='admin-orders.php'?'active':'' ?>">Orders</a>
-        <a href="admin-categories.php" class="<?= $_page=='admin-categories.php'?'active':'' ?>">Categories</a>
+        <a href="admin-dashboard.php">Dashboard</a>
+        <a href="admin-games.php">Games</a>
         <a href="index.php">Store</a>
       <?php elseif ($_role === 'developer'): ?>
-        <a href="dev-dashboard.php" class="<?= $_page=='dev-dashboard.php'?'active':'' ?>">Dashboard</a>
-        <a href="dev-add-game.php" class="<?= $_page=='dev-add-game.php'?'active':'' ?>">Add Game</a>
-        <a href="dev-manage-games.php" class="<?= $_page=='dev-manage-games.php'?'active':'' ?>">My Games</a>
-        <a href="dev-sales.php" class="<?= $_page=='dev-sales.php'?'active':'' ?>">Sales</a>
+        <a href="dev-dashboard.php">Dashboard</a>
         <a href="index.php">Store</a>
         <a href="library.php">Library</a>
       <?php elseif ($_role === 'user'): ?>
-        <a href="index.php" class="<?= $_page=='index.php'?'active':'' ?>">Home</a>
-        <a href="games.php" class="<?= $_page=='games.php'?'active':'' ?>">Games</a>
-        <a href="library.php" class="<?= $_page=='library.php'?'active':'' ?>">Library</a>
-        <a href="wishlist.php" class="<?= $_page=='wishlist.php'?'active':'' ?>">Wishlist</a>
-        <a href="orders.php" class="<?= $_page=='orders.php'?'active':'' ?>">Orders</a>
-        <a href="profile.php" class="<?= $_page=='profile.php'?'active':'' ?>">Profile</a>
+        <a href="index.php">Home</a>
+        <a href="games.php">Games</a>
+        <a href="library.php">Library</a>
+        <a href="cart.php">Cart</a>
       <?php else: ?>
-        <a href="index.php" class="<?= $_page=='index.php'?'active':'' ?>">Home</a>
-        <a href="games.php" class="<?= $_page=='games.php'?'active':'' ?>">Games</a>
+        <a href="index.php">Home</a>
+        <a href="games.php">Games</a>
       <?php endif; ?>
     </div>
     <div class="nav-actions">
       <?php if ($_u): ?>
-        <?php if ($_role === 'user' || $_role === 'developer'): ?>
-          <a href="cart.php" class="nav-icon" title="Cart">
-            <i class="fas fa-shopping-cart"></i>
-            <?php if ($_cc > 0): ?><span class="badge"><?= $_cc ?></span><?php endif; ?>
-          </a>
-          <a href="wishlist.php" class="nav-icon" title="Wishlist"><i class="fas fa-heart"></i></a>
-        <?php endif; ?>
-        <a href="profile.php" class="user-avatar" title="<?= e($_u['name']) ?>"><?= e(initials($_u['name'])) ?></a>
+        <a href="cart.php" class="nav-icon" title="Cart">
+          <i class="fas fa-shopping-cart"></i>
+          <?php if ($_cc > 0): ?><span class="badge"><?= $_cc ?></span><?php endif; ?>
+        </a>
+        <a href="profile.php" class="user-avatar"><?= e(initials($_u['name'])) ?></a>
         <a href="logout.php" class="btn btn-secondary btn-sm">Logout</a>
-      <?php else: ?>
-        <a href="login.php" class="btn btn-secondary btn-sm">Login</a>
-        <a href="register.php" class="btn btn-primary btn-sm">Register</a>
       <?php endif; ?>
     </div>
   </div>
@@ -413,29 +242,79 @@ $_page = basename($_SERVER['PHP_SELF']);
 <div class="container page" style="max-width:520px">
   <div class="card">
     <h1 class="section-title">Checkout</h1>
+
     <?php foreach ($cart as $g): ?>
       <div class="flex-between" style="padding:0.6rem 0;border-bottom:1px solid var(--border)">
         <span><?= e($g['name']) ?></span>
         <span class="text-cyan">Rs. <?= number_format($g['price'],2) ?></span>
       </div>
     <?php endforeach; ?>
+
     <div class="flex-between mt-2" style="font-size:1.2rem;font-weight:700">
-      <span>Total</span><span class="text-cyan">Rs. <?= number_format($total,2) ?></span>
+      <span>Total</span>
+      <span class="text-cyan">Rs. <?= number_format($total,2) ?></span>
     </div>
-    <form method="POST" class="mt-3">
+
+    <!-- Payment Method Selection -->
+    <form method="POST" class="mt-3" id="payForm">
       <div class="form-group">
         <label>Payment Method</label>
-        <select name="method" class="form-control">
-          <option value="esewa">eSewa</option>
-          <option value="khalti">Khalti</option>
-          <option value="card">Card</option>
-          <option value="cod">Cash on Delivery</option>
+        <select name="method" id="method" class="form-control">
+          <option value="esewa">eSewa (Sandbox)</option>
+          <option value="khalti">Khalti (Demo)</option>
+          <option value="card">Card (Demo)</option>
+          <option value="cod">Cash on Delivery (Demo)</option>
         </select>
       </div>
-      <button type="submit" name="pay" class="btn btn-primary btn-block btn-lg">Pay Now (Demo)</button>
+
+      <!-- Demo Pay Button (for non-eSewa) -->
+      <button type="submit" name="pay" id="demoPayBtn" class="btn btn-primary btn-block btn-lg" style="display:none;">
+        Pay Now (Demo)
+      </button>
     </form>
-    <p class="text-muted text-center mt-2" style="font-size:0.85rem">Demo payment — completes instantly.</p>
+
+    <!-- eSewa Form (real sandbox) -->
+    <form action="<?= $esewa_url ?>" method="POST" id="esewaForm" class="mt-2">
+      <input type="hidden" name="amount" value="<?= $total_str ?>">
+      <input type="hidden" name="tax_amount" value="0">
+      <input type="hidden" name="total_amount" value="<?= $total_str ?>">
+      <input type="hidden" name="transaction_uuid" value="<?= $transaction_uuid ?>">
+      <input type="hidden" name="product_code" value="<?= $product_code ?>">
+      <input type="hidden" name="product_service_charge" value="0">
+      <input type="hidden" name="product_delivery_charge" value="0">
+      <input type="hidden" name="success_url" value="<?= $success_url ?>">
+      <input type="hidden" name="failure_url" value="<?= $failure_url ?>">
+      <input type="hidden" name="signed_field_names" value="total_amount,transaction_uuid,product_code">
+      <input type="hidden" name="signature" value="<?= $signature ?>">
+
+      <button type="submit" class="btn btn-primary btn-block btn-lg" id="esewaBtn">
+        <i class="fas fa-wallet"></i> Pay with eSewa
+      </button>
+    </form>
+
+    <p class="text-muted text-center mt-2" style="font-size:0.85rem">
+      eSewa uses official sandbox. Other methods are demo only.
+    </p>
   </div>
 </div>
+
+<script>
+const methodSelect = document.getElementById('method');
+const esewaForm = document.getElementById('esewaForm');
+const demoBtn = document.getElementById('demoPayBtn');
+const esewaBtn = document.getElementById('esewaBtn');
+
+function togglePay() {
+  if (methodSelect.value === 'esewa') {
+    esewaForm.style.display = 'block';
+    demoBtn.style.display = 'none';
+  } else {
+    esewaForm.style.display = 'none';
+    demoBtn.style.display = 'block';
+  }
+}
+methodSelect.addEventListener('change', togglePay);
+togglePay();
+</script>
 </body>
 </html>

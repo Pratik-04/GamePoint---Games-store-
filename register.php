@@ -33,7 +33,7 @@ if (isset($_POST['register'])) {
         $field_errors['email'] = "Enter a valid email address.";
     }
 
-    // Phone validation - must start with 97 or 98 and be 10 digits
+    // Phone validation
     if ($phone === '') {
         $field_errors['phone'] = "Phone is required.";
     } elseif (!preg_match('/^(97|98)[0-9]{8}$/', $phone)) {
@@ -75,8 +75,12 @@ if (isset($_POST['register'])) {
 
     // Insert if no errors
     if (empty($field_errors)) {
+        // ===== HASH PASSWORD HERE =====
+        $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+
         $stmt = $conn->prepare("INSERT INTO users (name,email,password,phone,address,role,admin) VALUES (?,?,?,?,?,?,0)");
-        $stmt->bind_param("ssssss", $name, $email, $password, $phone, $address, $role);
+        $stmt->bind_param("ssssss", $name, $email, $hashed_password, $phone, $address, $role);
+        
         if ($stmt->execute()) {
             header("Location: login.php?registered=1");
             exit();
@@ -130,7 +134,6 @@ a { text-decoration: none; color: inherit; transition: var(--transition); }
 button, .btn { cursor: pointer; border: none; font-family: inherit; transition: var(--transition); }
 img { max-width: 100%; display: block; }
 
-/* Navbar - same as login */
 .navbar {
   background: var(--bg-nav);
   border-bottom: 1px solid var(--border);
@@ -186,7 +189,6 @@ img { max-width: 100%; display: block; }
   font-weight: 600; font-size: 0.9rem;
 }
 
-/* Buttons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
   padding: 0.7rem 1.4rem; border-radius: var(--radius-sm);
@@ -206,7 +208,6 @@ img { max-width: 100%; display: block; }
 .btn-lg { padding: 0.9rem 1.8rem; font-size: 1.05rem; }
 .btn-block { width: 100%; }
 
-/* Auth box (same style as login) */
 .auth-wrapper {
   min-height: calc(100vh - 80px);
   display: flex; align-items: center; justify-content: center;
@@ -223,7 +224,6 @@ img { max-width: 100%; display: block; }
 .auth-box h1 { text-align: center; margin-bottom: 0.5rem; font-size: 1.6rem; }
 .auth-box .subtitle { text-align: center; color: var(--text-secondary); margin-bottom: 1.75rem; font-size: 0.95rem; }
 
-/* Forms */
 .form-group { margin-bottom: 1.1rem; }
 .form-group label { display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; font-weight: 500; }
 .form-control {
@@ -253,7 +253,6 @@ select.form-control { cursor: pointer; }
   gap: 0.35rem;
 }
 
-/* Alerts */
 .alert {
   padding: 0.85rem 1.1rem;
   border-radius: var(--radius-sm);
@@ -262,7 +261,6 @@ select.form-control { cursor: pointer; }
 }
 .alert-error { background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
 
-/* Utilities */
 .text-center { text-align: center; }
 .text-secondary { color: var(--text-secondary); }
 .text-cyan { color: var(--accent-cyan); }
@@ -422,7 +420,6 @@ document.addEventListener('DOMContentLoaded', () => {
   form.addEventListener('submit', function(e) {
     let hasError = false;
 
-    // Clear previous client errors
     document.querySelectorAll('.field-error.client').forEach(el => el.remove());
 
     function showError(input, message) {
@@ -441,7 +438,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const password = document.getElementById('password');
     const confirm  = document.getElementById('confirm_password');
 
-    // Name
     const nameVal = name.value.trim();
     if (!nameVal) {
       showError(name, 'Name is required.');
@@ -455,7 +451,6 @@ document.addEventListener('DOMContentLoaded', () => {
       name.classList.remove('is-invalid');
     }
 
-    // Email
     const emailVal = email.value.trim();
     if (!emailVal) {
       showError(email, 'Email is required.');
@@ -465,7 +460,6 @@ document.addEventListener('DOMContentLoaded', () => {
       email.classList.remove('is-invalid');
     }
 
-    // Phone
     const phoneVal = phone.value.trim();
     if (!phoneVal) {
       showError(phone, 'Phone is required.');
@@ -475,14 +469,12 @@ document.addEventListener('DOMContentLoaded', () => {
       phone.classList.remove('is-invalid');
     }
 
-    // Address
     if (!address.value.trim()) {
       showError(address, 'Address is required.');
     } else {
       address.classList.remove('is-invalid');
     }
 
-    // Password
     if (!password.value) {
       showError(password, 'Password is required.');
     } else if (password.value.length < 6) {
@@ -491,7 +483,6 @@ document.addEventListener('DOMContentLoaded', () => {
       password.classList.remove('is-invalid');
     }
 
-    // Confirm Password
     if (!confirm.value) {
       showError(confirm, 'Confirm your password.');
     } else if (password.value && password.value !== confirm.value) {
@@ -505,7 +496,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Remove red border when user starts typing
   ['name','email','phone','address','password','confirm_password'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;

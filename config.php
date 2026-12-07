@@ -99,5 +99,93 @@ function initials($name) {
     return $ini;
 }
 
+// ===================== OFFER HELPERS =====================
+function get_active_offer($game_id = null) {
+    global $conn;
+    $today = date('Y-m-d');
 
+    // Prefer game-specific offer
+    if ($game_id) {
+        $stmt = $conn->prepare("
+            SELECT * FROM offers 
+            WHERE active = 1 
+              AND (expires_at IS NULL OR expires_at >= ?) 
+              AND game_id = ?
+            ORDER BY discount_percent DESC 
+            LIMIT 1
+        ");
+        $stmt->bind_param("si", $today, $game_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        if ($res->num_rows) return $res->fetch_assoc();
+    }
+
+    // Fallback: global offer
+    $stmt = $conn->prepare("
+        SELECT * FROM offers 
+        WHERE active = 1 
+          AND (expires_at IS NULL OR expires_at >= ?) 
+          AND game_id IS NULL
+        ORDER BY discount_percent DESC 
+        LIMIT 1
+    ");
+    $stmt->bind_param("s", $today);
+    $stmt->execute();
+    $res = $stmt->get_result();
+    return $res->num_rows ? $res->fetch_assoc() : null;
+}
+
+function get_game_price($price, $game_id = null) {
+    $offer = get_active_offer($game_id);
+    $original = (float)$price;
+
+    if ($offer) {
+        $discount = (int)$offer['discount_percent'];
+        $final = round($original * (1 - $discount / 100), 2);
+        return [
+            'original'  => $original,
+            'final'     => $final,
+            'discount'  => $discount,
+            'has_offer' => true,
+            'title'     => $offer['title']
+        ];
+    }
+
+    return [
+        'original'  => $original,
+        'final'     => $original,
+        'discount'  => null,
+        'has_offer' => false,
+        'title'     => null
+    ];
+}
+
+function price_html($price, $game_id = null) {
+    $p = get_game_price($price, $game_id);
+
+    if ($p['final'] == 0) {
+        return '<span class="game-price free">FREE</span>';
+    }
+
+    if ($p['has_offer']) {
+        return '
+            <div class="price-offer">
+                <span class="original-price">Rs. ' . number_format($p['original'], 2) . '</span>
+                <span class="game-price">Rs. ' . number_format($p['final'], 2) . '</span>
+                <span class="discount-badge">-' . $p['discount'] . '%</span>
+            </div>';
+    }
+
+    return '<span class="game-price">Rs. ' . number_format($p['final'], 2) . '</span>';
+}
+
+
+//game in lib or not 
+function is_in_library($user_id, $game_id) {
+    global $conn;
+    $uid = (int)$user_id;
+    $gid = (int)$game_id;
+    $res = $conn->query("SELECT id FROM library WHERE user_id = $uid AND game_id = $gid LIMIT 1");
+    return $res && $res->num_rows > 0;
+}
 ?>

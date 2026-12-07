@@ -430,12 +430,7 @@ $_page = basename($_SERVER['PHP_SELF']);
       <button type="submit" name="login" class="btn btn-primary btn-block">Login</button>
     </form>
     <p class="text-center mt-3 text-secondary">No account? <a href="register.php" class="text-cyan">Register</a></p>
-    <div class="alert alert-info mt-3" style="font-size:0.8rem">
-      <strong>Demo:</strong><br>
-      Admin: admin@gamepoint.com / admin123<br>
-      User: ram@example.com / user123<br>
-      Dev: dev@gamepoint.com / dev123
-    </div>
+    
   </div>
 </div>
 </body>
