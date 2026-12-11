@@ -78,16 +78,54 @@ img { max-width: 100%; display: block; }
 .section-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.25rem; }
 .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1.5rem; }
-.game-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: var(--transition); }
-.game-card:hover { transform: translateY(-6px); border-color: var(--accent-cyan); box-shadow: 0 12px 30px rgba(0,229,255,0.12); }
-.game-cover { height: 150px; background: linear-gradient(135deg, #1a2038, #12172b); display: flex; align-items: center; justify-content: center; font-size: 3rem; position: relative; overflow: hidden; }
-.game-cover img { width: 100%; height: 100%; object-fit: cover; }
-.game-body { padding: 1.1rem; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1.5rem;
+}
+
+.game-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: var(--transition);
+  display: flex;
+  flex-direction: column;
+}
+.game-card:hover {
+  transform: translateY(-6px);
+  border-color: var(--accent-cyan);
+  box-shadow: 0 12px 30px rgba(0,229,255,0.12);
+}
+
+/* ===== COVER - FULL IMAGE + GOOD SIZE ===== */
+.game-cover {
+  height: 220px;
+  width: 100%;
+  background: #0f1424;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.game-cover img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+/* ========================================= */
+
+.game-body { padding: 1.1rem; flex: 1; display: flex; flex-direction: column; }
 .game-body h3 { font-size: 1.05rem; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .game-price { color: var(--accent-cyan); font-weight: 700; font-size: 1.1rem; }
 .game-price.free { color: var(--success); }
-.game-actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; flex-wrap: wrap; }
+.game-actions { display: flex; gap: 0.5rem; margin-top: auto; padding-top: 0.85rem; flex-wrap: wrap; }
 
 .price-offer { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.3rem; }
 .original-price { color: var(--text-muted); text-decoration: line-through; font-size: 0.9rem; font-weight: 500; }
@@ -166,7 +204,8 @@ $_page = basename($_SERVER['PHP_SELF']);
     <?php while ($g = $items->fetch_assoc()): ?>
       <div class="game-card">
         <div class="game-cover">
-          <img src="uploads/<?= e($g['image']) ?>" onerror="this.style.display='none';this.parentElement.innerHTML='🎮';">
+          <img src="uploads/<?= e($g['image']) ?>" alt="<?= e($g['name']) ?>"
+               onerror="this.style.display='none';this.parentElement.innerHTML='🎮';">
         </div>
         <div class="game-body">
           <h3><?= e($g['name']) ?></h3>

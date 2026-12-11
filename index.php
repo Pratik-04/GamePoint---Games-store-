@@ -49,17 +49,56 @@ img { max-width: 100%; display: block; }
 .page { padding: 2rem 0 4rem; min-height: calc(100vh - 140px); }
 .section-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.25rem; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1.5rem; }
-.game-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; transition: var(--transition); }
-.game-card:hover { transform: translateY(-6px); border-color: var(--accent-cyan); box-shadow: 0 12px 30px rgba(0,229,255,0.12); }
-.game-cover { height: 150px; background: linear-gradient(135deg, #1a2038, #12172b); display: flex; align-items: center; justify-content: center; font-size: 3rem; position: relative; overflow: hidden; }
-.game-cover img { width: 100%; height: 100%; object-fit: cover; }
-.game-body { padding: 1.1rem; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1.5rem;
+}
+
+.game-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: var(--transition);
+  display: flex;
+  flex-direction: column;
+}
+.game-card:hover {
+  transform: translateY(-6px);
+  border-color: var(--accent-cyan);
+  box-shadow: 0 12px 30px rgba(0,229,255,0.12);
+}
+
+/* ===== COVER - FULL IMAGE VISIBLE + GOOD SIZE ===== */
+.game-cover {
+  height: 220px;                          /* taller so image looks bigger */
+  width: 100%;
+  background: #0f1424;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius) var(--radius) 0 0;  /* curved edges */
+}
+
+.game-cover img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;                    /* shows the FULL image */
+  display: block;
+}
+/* ================================================= */
+
+.game-body { padding: 1.1rem; flex: 1; display: flex; flex-direction: column; }
 .game-body h3 { font-size: 1.05rem; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .game-meta { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.6rem; }
 .game-price { color: var(--accent-cyan); font-weight: 700; font-size: 1.1rem; }
 .game-price.free { color: var(--success); }
-.game-actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; flex-wrap: wrap; }
+.game-actions { display: flex; gap: 0.5rem; margin-top: auto; padding-top: 0.85rem; flex-wrap: wrap; }
 
 .price-offer { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.3rem; }
 .original-price { color: var(--text-muted); text-decoration: line-through; font-size: 0.9rem; font-weight: 500; }

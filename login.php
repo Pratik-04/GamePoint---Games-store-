@@ -3,26 +3,47 @@ include "config.php";
 if (current_user()) { redirect_by_role(); }
 
 $error = "";
+$old_email = '';
+
 if (isset($_POST['login'])) {
-    $email = trim($_POST['email'] ?? '');
+    $email    = trim($_POST['email'] ?? '');
     $password = trim($_POST['password'] ?? '');
-    if (!$email || !$password) {
-        $error = "Email and password required.";
+    $old_email = $email;
+
+    if ($email === '' || $password === '') {
+        $error = "Email and password are required.";
     } else {
         $stmt = $conn->prepare("SELECT * FROM users WHERE email = ? LIMIT 1");
         $stmt->bind_param("s", $email);
         $stmt->execute();
         $res = $stmt->get_result();
+
         if ($res && $res->num_rows > 0) {
             $u = $res->fetch_assoc();
-            if ($u['password'] === $password) {
-                $_SESSION['user_id'] = $u['id'];
-                $_SESSION['name'] = $u['name'];
-                $_SESSION['role'] = $u['role'];
-                $_SESSION['admin'] = $u['admin'];
-                redirect_by_role();
+
+            // Support both hashed (new) and plain-text (old) passwords during transition
+            $valid = false;
+            if (password_verify($password, $u['password'])) {
+                $valid = true;
+            } elseif ($u['password'] === $password) {
+                // Legacy plain-text match — re-hash and update
+                $valid = true;
+                $new_hash = password_hash($password, PASSWORD_DEFAULT);
+                $upd = $conn->prepare("UPDATE users SET password = ? WHERE id = ?");
+                $upd->bind_param("si", $new_hash, $u['id']);
+                $upd->execute();
+                $upd->close();
             }
-            $error = "Wrong password.";
+
+            if ($valid) {
+                $_SESSION['user_id'] = $u['id'];
+                $_SESSION['name']    = $u['name'];
+                $_SESSION['role']    = $u['role'];
+                $_SESSION['admin']   = $u['admin'];
+                redirect_by_role();
+            } else {
+                $error = "Wrong password.";
+            }
         } else {
             $error = "Email not found.";
         }
@@ -70,7 +91,6 @@ a { text-decoration: none; color: inherit; transition: var(--transition); }
 button, .btn { cursor: pointer; border: none; font-family: inherit; transition: var(--transition); }
 img { max-width: 100%; display: block; }
 
-/* Navbar */
 .navbar {
   background: var(--bg-nav);
   border-bottom: 1px solid var(--border);
@@ -126,7 +146,6 @@ img { max-width: 100%; display: block; }
   font-weight: 600; font-size: 0.9rem;
 }
 
-/* Buttons */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
   padding: 0.7rem 1.4rem; border-radius: var(--radius-sm);
@@ -142,77 +161,10 @@ img { max-width: 100%; display: block; }
   border: 1px solid var(--border);
 }
 .btn-secondary:hover { background: var(--bg-card-hover); border-color: var(--accent-cyan); }
-.btn-danger { background: var(--danger); color: white; }
-.btn-success { background: var(--success); color: white; }
 .btn-sm { padding: 0.45rem 1rem; font-size: 0.85rem; }
 .btn-lg { padding: 0.9rem 1.8rem; font-size: 1.05rem; }
 .btn-block { width: 100%; }
 
-/* Layout */
-.container { max-width: 1280px; margin: 0 auto; padding: 0 1.5rem; }
-.page { padding: 2rem 0 4rem; min-height: calc(100vh - 140px); }
-.section-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.25rem; }
-.card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem;
-}
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 1.5rem;
-}
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
-.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem; }
-
-/* Game card */
-.game-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  transition: var(--transition);
-}
-.game-card:hover {
-  transform: translateY(-6px);
-  border-color: var(--accent-cyan);
-  box-shadow: 0 12px 30px rgba(0,229,255,0.12);
-}
-.game-cover {
-  height: 150px;
-  background: linear-gradient(135deg, #1a2038, #12172b);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 3rem;
-  position: relative;
-  overflow: hidden;
-}
-.game-cover img { width: 100%; height: 100%; object-fit: cover; }
-.game-body { padding: 1.1rem; }
-.game-body h3 { font-size: 1.05rem; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.game-meta { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.6rem; }
-.game-price { color: var(--accent-cyan); font-weight: 700; font-size: 1.1rem; }
-.game-price.free { color: var(--success); }
-.game-actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; flex-wrap: wrap; }
-
-/* Forms */
-.form-group { margin-bottom: 1.1rem; }
-.form-group label { display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; font-weight: 500; }
-.form-control {
-  width: 100%;
-  padding: 0.8rem 1rem;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 0.95rem;
-  transition: var(--transition);
-}
-.form-control:focus { outline: none; border-color: var(--accent-cyan); box-shadow: 0 0 0 3px rgba(0,229,255,0.15); }
-textarea.form-control { min-height: 100px; resize: vertical; }
-select.form-control { cursor: pointer; }
-
-/* Auth box */
 .auth-wrapper {
   min-height: calc(100vh - 80px);
   display: flex; align-items: center; justify-content: center;
@@ -229,7 +181,45 @@ select.form-control { cursor: pointer; }
 .auth-box h1 { text-align: center; margin-bottom: 0.5rem; font-size: 1.6rem; }
 .auth-box .subtitle { text-align: center; color: var(--text-secondary); margin-bottom: 1.75rem; font-size: 0.95rem; }
 
-/* Alerts */
+.form-group { margin-bottom: 1.1rem; }
+.form-group label { display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; font-weight: 500; }
+.form-control {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  transition: var(--transition);
+}
+.form-control:focus { outline: none; border-color: var(--accent-cyan); box-shadow: 0 0 0 3px rgba(0,229,255,0.15); }
+
+/* Password field with eye toggle */
+.password-wrapper {
+  position: relative;
+}
+.password-wrapper .form-control {
+  padding-right: 2.8rem;
+}
+.password-toggle {
+  position: absolute;
+  right: 0.85rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.25rem;
+  font-size: 1rem;
+  line-height: 1;
+  transition: color 0.2s ease;
+}
+.password-toggle:hover {
+  color: var(--accent-cyan);
+}
+
 .alert {
   padding: 0.85rem 1.1rem;
   border-radius: var(--radius-sm);
@@ -238,119 +228,15 @@ select.form-control { cursor: pointer; }
 }
 .alert-error { background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
 .alert-success { background: rgba(34,197,94,0.15); color: #86efac; border: 1px solid rgba(34,197,94,0.3); }
-.alert-info { background: rgba(0,229,255,0.1); color: var(--accent-cyan); border: 1px solid rgba(0,229,255,0.25); }
 
-/* Tables */
-.table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
-table { width: 100%; border-collapse: collapse; background: var(--bg-card); }
-th, td { padding: 0.95rem 1.1rem; text-align: left; border-bottom: 1px solid var(--border); }
-th { background: var(--bg-nav); color: var(--accent-cyan); font-weight: 600; font-size: 0.9rem; }
-tr:last-child td { border-bottom: none; }
-tr:hover td { background: var(--bg-card-hover); }
-
-/* Stats */
-.stat-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem;
-  text-align: center;
-}
-.stat-card h2 { font-size: 1.9rem; color: var(--accent-cyan); margin-bottom: 0.3rem; }
-.stat-card p { color: var(--text-secondary); font-size: 0.9rem; }
-
-/* Hero */
-.hero {
-  text-align: center;
-  padding: 4.5rem 1.5rem 3.5rem;
-  background: radial-gradient(ellipse at top, rgba(124,58,237,0.15), transparent 60%);
-}
-.hero h1 {
-  font-size: clamp(2rem, 5vw, 3rem);
-  margin-bottom: 1rem;
-  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-.hero p { color: var(--text-secondary); max-width: 560px; margin: 0 auto 1.75rem; font-size: 1.1rem; }
-.hero-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
-
-/* Filters / chips */
-.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
-.chip {
-  padding: 0.45rem 1rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 0.875rem;
-  color: var(--text-secondary);
-}
-.chip:hover, .chip.active {
-  background: var(--accent-cyan);
-  color: #0a0e1a;
-  border-color: var(--accent-cyan);
-}
-
-/* Sidebar layout for admin/dev */
-.dashboard-layout {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 1.5rem;
-  min-height: calc(100vh - 80px);
-}
-.sidebar {
-  background: var(--bg-nav);
-  border-right: 1px solid var(--border);
-  padding: 1.5rem 1rem;
-}
-.sidebar a {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.7rem 1rem;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  margin-bottom: 0.25rem;
-  font-size: 0.95rem;
-}
-.sidebar a:hover, .sidebar a.active {
-  background: var(--bg-card);
-  color: var(--accent-cyan);
-}
-.main-content { padding: 1.5rem 1.5rem 3rem; }
-
-/* Footer */
-.footer {
-  border-top: 1px solid var(--border);
-  padding: 1.5rem;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 0.9rem;
-}
-
-/* Utilities */
 .text-center { text-align: center; }
-.text-muted { color: var(--text-muted); }
 .text-secondary { color: var(--text-secondary); }
 .text-cyan { color: var(--accent-cyan); }
-.text-success { color: var(--success); }
-.text-danger { color: var(--danger); }
-.mt-1 { margin-top: 0.5rem; }
-.mt-2 { margin-top: 1rem; }
 .mt-3 { margin-top: 1.5rem; }
-.mb-2 { margin-bottom: 1rem; }
-.mb-3 { margin-bottom: 1.5rem; }
-.flex { display: flex; }
-.flex-between { display: flex; justify-content: space-between; align-items: center; }
-.gap-1 { gap: 0.5rem; }
-.gap-2 { gap: 1rem; }
 
 @media (max-width: 768px) {
-  .dashboard-layout { grid-template-columns: 1fr; }
-  .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
   .nav-links { display: none; }
-  .hero { padding: 3rem 1rem; }
 }
-
   </style>
 </head>
 <body>
@@ -416,22 +302,59 @@ $_page = basename($_SERVER['PHP_SELF']);
   <div class="auth-box">
     <h1>Welcome Back</h1>
     <p class="subtitle">Login to continue gaming</p>
-    <?php if ($error): ?><div class="alert alert-error"><?= e($error) ?></div><?php endif; ?>
-    <?php if (isset($_GET['registered'])): ?><div class="alert alert-success">Account created! Please login.</div><?php endif; ?>
-    <form method="POST">
+
+    <?php if ($error): ?>
+      <div class="alert alert-error"><?= htmlspecialchars($error) ?></div>
+    <?php endif; ?>
+
+    <?php if (isset($_GET['registered'])): ?>
+      <div class="alert alert-success">Account created! Please login.</div>
+    <?php endif; ?>
+
+    <form method="POST" id="loginForm" novalidate>
       <div class="form-group">
         <label>Email</label>
-        <input type="email" name="email" class="form-control" required value="<?= e($_POST['email']??'') ?>">
+        <input type="email" name="email" id="email" class="form-control"
+               placeholder="you@example.com"
+               value="<?= htmlspecialchars($old_email) ?>" required>
       </div>
+
       <div class="form-group">
         <label>Password</label>
-        <input type="password" name="password" class="form-control" required>
+        <div class="password-wrapper">
+          <input type="password" name="password" id="password" class="form-control"
+                 placeholder="••••••••" required>
+          <button type="button" class="password-toggle" id="togglePassword" aria-label="Show password">
+            <i class="fas fa-eye" id="toggleIcon"></i>
+          </button>
+        </div>
       </div>
-      <button type="submit" name="login" class="btn btn-primary btn-block">Login</button>
+
+      <button type="submit" name="login" class="btn btn-primary btn-block btn-lg">Login</button>
     </form>
-    <p class="text-center mt-3 text-secondary">No account? <a href="register.php" class="text-cyan">Register</a></p>
-    
+
+    <p class="text-center mt-3 text-secondary">
+      No account? <a href="register.php" class="text-cyan">Register</a>
+    </p>
   </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const toggleBtn = document.getElementById('togglePassword');
+  const passwordInput = document.getElementById('password');
+  const toggleIcon = document.getElementById('toggleIcon');
+
+  if (toggleBtn && passwordInput && toggleIcon) {
+    toggleBtn.addEventListener('click', function () {
+      const isPassword = passwordInput.type === 'password';
+      passwordInput.type = isPassword ? 'text' : 'password';
+      toggleIcon.classList.toggle('fa-eye', !isPassword);
+      toggleIcon.classList.toggle('fa-eye-slash', isPassword);
+      toggleBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+    });
+  }
+});
+</script>
 </body>
 </html>

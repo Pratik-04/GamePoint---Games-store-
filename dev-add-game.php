@@ -36,7 +36,14 @@ if (isset($_POST['add'])) {
     }
 }
 
-$all_categories = ['Action','RPG','Racing','Puzzle','MOBA','Adventure','Sports','Horror','Strategy'];
+// ========== Load ALL categories from database ==========
+$all_categories = [];
+$cat_result = $conn->query("SELECT name FROM categories WHERE name IS NOT NULL AND name != '' ORDER BY name ASC");
+if ($cat_result) {
+    while ($row = $cat_result->fetch_assoc()) {
+        $all_categories[] = $row['name'];
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -164,7 +171,7 @@ img { max-width: 100%; display: block; }
 /* Form layout - two columns */
 .form-layout {
   display: grid;
-  grid-template-columns: 1fr 280px;
+  grid-template-columns: 1fr 320px;   /* increased preview width */
   gap: 2rem;
   align-items: start;
 }
@@ -219,25 +226,25 @@ textarea.form-control { min-height: 110px; resize: vertical; }
   box-shadow: 0 4px 12px rgba(0,229,255,0.25);
 }
 
-/* Image preview box */
+/* Image preview box - larger size */
 .image-preview-box {
   background: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1rem;
+  padding: 1.25rem;
   text-align: center;
   position: sticky;
   top: 90px;
 }
 .image-preview-box h4 {
-  font-size: 0.9rem;
+  font-size: 0.95rem;
   color: var(--text-secondary);
-  margin-bottom: 0.85rem;
+  margin-bottom: 1rem;
   font-weight: 500;
 }
 .preview-frame {
   width: 100%;
-  aspect-ratio: 16 / 10;
+  height: 280px;                 /* fixed taller height */
   background: linear-gradient(135deg, #1a2038, #0f1424);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -249,24 +256,25 @@ textarea.form-control { min-height: 110px; resize: vertical; }
 .preview-frame img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;           /* show full image without cropping */
   display: none;
+  background: #0f1424;
 }
 .preview-frame .placeholder {
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.6rem;
 }
 .preview-frame .placeholder i {
-  font-size: 2rem;
-  opacity: 0.5;
+  font-size: 2.8rem;
+  opacity: 0.45;
 }
 .preview-filename {
-  margin-top: 0.75rem;
-  font-size: 0.8rem;
+  margin-top: 0.9rem;
+  font-size: 0.82rem;
   color: var(--text-muted);
   word-break: break-all;
 }
@@ -281,15 +289,20 @@ textarea.form-control { min-height: 110px; resize: vertical; }
 .alert-error { background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
 .alert-success { background: rgba(34,197,94,0.15); color: #86efac; border: 1px solid rgba(34,197,94,0.3); }
 
-@media (max-width: 768px) {
-  .nav-links { display: none; }
+@media (max-width: 900px) {
   .form-layout {
     grid-template-columns: 1fr;
   }
   .image-preview-box {
     position: static;
-    order: -1; /* preview appears above form on mobile */
+    order: -1;
   }
+  .preview-frame {
+    height: 240px;
+  }
+}
+@media (max-width: 768px) {
+  .nav-links { display: none; }
 }
   </style>
 </head>
@@ -359,7 +372,7 @@ $_page = basename($_SERVER['PHP_SELF']);
     <?php if ($msg): ?><div class="alert alert-success"><?= e($msg) ?></div><?php endif; ?>
     <?php if ($err): ?><div class="alert alert-error"><?= e($err) ?></div><?php endif; ?>
 
-    <div class="card" style="max-width:900px; margin:0 auto;">
+    <div class="card" style="max-width:980px; margin:0 auto;">
       <form method="POST" enctype="multipart/form-data">
         <div class="form-layout">
           
@@ -383,10 +396,14 @@ $_page = basename($_SERVER['PHP_SELF']);
             <div class="form-group">
               <label>Categories <span style="color:var(--text-muted);font-weight:400">(select one or more)</span></label>
               <div class="category-chips">
-                <?php foreach ($all_categories as $c): ?>
-                  <input type="checkbox" name="categories[]" id="cat_<?= strtolower($c) ?>" value="<?= e($c) ?>">
-                  <label for="cat_<?= strtolower($c) ?>"><?= e($c) ?></label>
-                <?php endforeach; ?>
+                <?php if (empty($all_categories)): ?>
+                  <span style="color:var(--text-muted);font-size:0.9rem;">No categories found. Please add some in Admin → Categories.</span>
+                <?php else: ?>
+                  <?php foreach ($all_categories as $c): ?>
+                    <input type="checkbox" name="categories[]" id="cat_<?= htmlspecialchars(strtolower(str_replace(' ', '_', $c))) ?>" value="<?= e($c) ?>">
+                    <label for="cat_<?= htmlspecialchars(strtolower(str_replace(' ', '_', $c))) ?>"><?= e($c) ?></label>
+                  <?php endforeach; ?>
+                <?php endif; ?>
               </div>
             </div>
 
@@ -398,7 +415,7 @@ $_page = basename($_SERVER['PHP_SELF']);
             <button type="submit" name="add" class="btn btn-primary">Submit Game</button>
           </div>
 
-          <!-- RIGHT: Image Preview -->
+          <!-- RIGHT: Image Preview (larger) -->
           <div class="image-preview-box">
             <h4>Cover Preview</h4>
             <div class="preview-frame" id="previewFrame">
