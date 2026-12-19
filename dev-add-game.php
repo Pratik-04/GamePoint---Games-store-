@@ -10,29 +10,58 @@ if (isset($_POST['add'])) {
     $cats = $_POST['categories'] ?? [];
     $cat  = is_array($cats) ? implode(',', array_map('trim', $cats)) : '';
     $img  = 'default.jpg';
+    $game_folder = null;
 
     if (!$name) {
         $err = "Name required.";
     } elseif (empty($cats)) {
         $err = "Please select at least one category.";
     } else {
+        // ===== Cover Image =====
         if (isset($_FILES['image']) && $_FILES['image']['error'] === 0) {
             $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
             if (in_array($ext, ['jpg','jpeg','png','gif','webp'])) {
                 $img = uniqid('g_') . '.' . $ext;
+                if (!is_dir(__DIR__ . '/uploads')) {
+                    mkdir(__DIR__ . '/uploads', 0755, true);
+                }
                 move_uploaded_file($_FILES['image']['tmp_name'], __DIR__ . '/uploads/' . $img);
             }
         }
-        $dev    = (int)$_SESSION['user_id'];
-        $status = is_admin() ? 'approved' : 'pending';
-        $stmt = $conn->prepare("INSERT INTO games (name,description,price,image,category,developer_id,status) VALUES (?,?,?,?,?,?,?)");
-        $stmt->bind_param("ssdssis", $name, $desc, $price, $img, $cat, $dev, $status);
-        if ($stmt->execute()) {
-            $msg = "Game submitted!" . ($status === 'pending' ? ' Awaiting admin approval.' : '');
+
+        // ===== Game Folder ZIP =====
+        if (isset($_FILES['game_folder']) && $_FILES['game_folder']['error'] === 0) {
+            $ext = strtolower(pathinfo($_FILES['game_folder']['name'], PATHINFO_EXTENSION));
+            if ($ext === 'zip') {
+                $game_folder = uniqid('game_') . '.zip';
+                if (!is_dir(__DIR__ . '/game_uploads')) {
+                    mkdir(__DIR__ . '/game_uploads', 0755, true);
+                }
+                move_uploaded_file($_FILES['game_folder']['tmp_name'], __DIR__ . '/game_uploads/' . $game_folder);
+            } else {
+                $err = "Game folder must be a .zip file.";
+            }
         } else {
-            $err = "Failed.";
+            $err = "Please upload the game folder as a ZIP file.";
         }
-        $stmt->close();
+
+        // ===== Insert into DB =====
+        if (empty($err)) {
+            $dev    = (int)$_SESSION['user_id'];
+            $status = is_admin() ? 'approved' : 'pending';
+
+            $stmt = $conn->prepare("INSERT INTO games 
+                (name, description, price, image, game_folder, category, developer_id, status) 
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("ssdsssis", $name, $desc, $price, $img, $game_folder, $cat, $dev, $status);
+
+            if ($stmt->execute()) {
+                $msg = "Game submitted!" . ($status === 'pending' ? ' Awaiting admin approval.' : '');
+            } else {
+                $err = "Failed to save game.";
+            }
+            $stmt->close();
+        }
     }
 }
 
@@ -171,7 +200,7 @@ img { max-width: 100%; display: block; }
 /* Form layout - two columns */
 .form-layout {
   display: grid;
-  grid-template-columns: 1fr 320px;   /* increased preview width */
+  grid-template-columns: 1fr 320px;
   gap: 2rem;
   align-items: start;
 }
@@ -226,7 +255,7 @@ textarea.form-control { min-height: 110px; resize: vertical; }
   box-shadow: 0 4px 12px rgba(0,229,255,0.25);
 }
 
-/* Image preview box - larger size */
+/* Image preview box */
 .image-preview-box {
   background: var(--bg-input);
   border: 1px solid var(--border);
@@ -244,7 +273,7 @@ textarea.form-control { min-height: 110px; resize: vertical; }
 }
 .preview-frame {
   width: 100%;
-  height: 280px;                 /* fixed taller height */
+  height: 280px;
   background: linear-gradient(135deg, #1a2038, #0f1424);
   border-radius: var(--radius-sm);
   overflow: hidden;
@@ -256,7 +285,7 @@ textarea.form-control { min-height: 110px; resize: vertical; }
 .preview-frame img {
   width: 100%;
   height: 100%;
-  object-fit: contain;           /* show full image without cropping */
+  object-fit: contain;
   display: none;
   background: #0f1424;
 }
@@ -412,10 +441,19 @@ $_page = basename($_SERVER['PHP_SELF']);
               <input type="file" name="image" id="imageInput" class="form-control" accept="image/*">
             </div>
 
+            <!-- NEW: Game Folder ZIP -->
+            <div class="form-group">
+              <label>Game Folder (ZIP) <span style="color:var(--danger)">*</span></label>
+              <input type="file" name="game_folder" class="form-control" accept=".zip,application/zip" required>
+              <div style="font-size:0.82rem; color:var(--text-muted); margin-top:0.35rem;">
+                Upload the complete game as a single .zip file. It will be saved in <code>game_uploads/</code>
+              </div>
+            </div>
+
             <button type="submit" name="add" class="btn btn-primary">Submit Game</button>
           </div>
 
-          <!-- RIGHT: Image Preview (larger) -->
+          <!-- RIGHT: Image Preview -->
           <div class="image-preview-box">
             <h4>Cover Preview</h4>
             <div class="preview-frame" id="previewFrame">

@@ -188,4 +188,44 @@ function is_in_library($user_id, $game_id) {
     $res = $conn->query("SELECT id FROM library WHERE user_id = $uid AND game_id = $gid LIMIT 1");
     return $res && $res->num_rows > 0;
 }
+
+/**
+ * Render a single game card
+ */
+function render_game_card($game, $user = null) {
+    $is_owned = false;
+    if ($user) {
+        $is_owned = is_in_library($user['id'], $game['id']);
+    }
+    ?>
+    <div class="game-card">
+      <a href="game-detail.php?id=<?= (int)$game['id'] ?>">
+        <div class="game-cover">
+          <img src="uploads/<?= e($game['image']) ?>" 
+               alt="<?= e($game['name']) ?>"
+               onerror="this.style.display='none'; this.parentElement.innerHTML='🎮';">
+        </div>
+      </a>
+
+      <div class="game-body">
+        <h3><?= e($game['name']) ?></h3>
+        <p class="game-meta"><?= e($game['category']) ?></p>
+
+        <?= price_html($game['price'], $game['id']) ?>
+
+        <div class="game-actions">
+          <a href="game-detail.php?id=<?= (int)$game['id'] ?>" class="btn btn-primary btn-sm">View</a>
+
+          <?php if ($user): ?>
+            <?php if ($is_owned): ?>
+              <span class="btn btn-secondary btn-sm" style="opacity:0.7;cursor:default;">In Library</span>
+            <?php else: ?>
+              <a href="games.php?add=<?= (int)$game['id'] ?>" class="btn btn-secondary btn-sm">+ Cart</a>
+            <?php endif; ?>
+          <?php endif; ?>
+        </div>
+      </div>
+    </div>
+    <?php
+}
 ?>

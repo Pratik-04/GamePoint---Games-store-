@@ -34,9 +34,8 @@ $q   = isset($_GET['q'])   ? $conn->real_escape_string(trim($_GET['q']))   : '';
 // Build games query
 $sql = "SELECT * FROM games WHERE 1=1";
 
-// Filter by category (supports multiple categories stored as: Action,RPG,Racing,Adventure)
+// Filter by category
 if ($cat !== '') {
-    // FIND_IN_SET works perfectly after removing spaces
     $sql .= " AND FIND_IN_SET('$cat', REPLACE(category, ' ', ''))";
 }
 
@@ -88,7 +87,6 @@ $cats = $conn->query("SELECT name FROM categories WHERE name IS NOT NULL AND nam
     a { text-decoration: none; color: inherit; transition: var(--transition); }
     button, .btn { cursor: pointer; border: none; font-family: inherit; transition: var(--transition); }
     img { max-width: 100%; display: block; }
-
     .navbar {
       background: var(--bg-nav);
       border-bottom: 1px solid var(--border);
@@ -140,6 +138,8 @@ $cats = $conn->query("SELECT name FROM categories WHERE name IS NOT NULL AND nam
       display: flex;
       align-items: center;
       gap: 0.75rem;
+      position: relative;
+      z-index: 10;
     }
     .nav-icon {
       width: 40px;
@@ -211,7 +211,6 @@ $cats = $conn->query("SELECT name FROM categories WHERE name IS NOT NULL AND nam
     }
     .btn-danger { background: var(--danger); color: white; }
     .btn-sm { padding: 0.45rem 1rem; font-size: 0.85rem; }
-
     .container {
       max-width: 1280px;
       margin: 0 auto;
@@ -245,8 +244,6 @@ $cats = $conn->query("SELECT name FROM categories WHERE name IS NOT NULL AND nam
       border-color: var(--accent-cyan);
       box-shadow: 0 12px 30px rgba(0,229,255,0.12);
     }
-
-    /* Cover */
     .game-cover {
       height: 220px;
       width: 100%;
@@ -266,7 +263,6 @@ $cats = $conn->query("SELECT name FROM categories WHERE name IS NOT NULL AND nam
       object-fit: contain;
       display: block;
     }
-
     .game-body {
       padding: 1.1rem;
       flex: 1;
@@ -365,7 +361,6 @@ $cats = $conn->query("SELECT name FROM categories WHERE name IS NOT NULL AND nam
     .mb-3 { margin-bottom: 1.5rem; }
     .flex { display: flex; }
     .gap-1 { gap: 0.5rem; }
-
     @media (max-width: 768px) {
       .nav-links { display: none; }
     }
@@ -437,15 +432,21 @@ $_page = basename($_SERVER['PHP_SELF']);
   <h1 class="section-title">All Games</h1>
 
   <!-- Search -->
-  <form method="GET" class="flex gap-1 mb-3" style="max-width:480px">
-    <input type="text" name="q" class="form-control" placeholder="Search games..." value="<?= e($q) ?>">
+  <form method="GET" class="flex gap-1 mb-3" style="max-width:480px" id="searchForm">
+    <input type="text" 
+           name="q" 
+           id="searchInput" 
+           class="form-control" 
+           placeholder="Search games..." 
+           value="<?= e($q) ?>" 
+           autocomplete="off">
     <?php if ($cat): ?>
       <input type="hidden" name="cat" value="<?= e($cat) ?>">
     <?php endif; ?>
     <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
   </form>
 
-  <!-- Category chips (from categories table only) -->
+  <!-- Category chips -->
   <div class="filters">
     <a href="games.php<?= $q ? '?q='.urlencode($q) : '' ?>" class="chip <?= $cat === '' ? 'active' : '' ?>">All</a>
     <?php if ($cats && $cats->num_rows): while ($c = $cats->fetch_assoc()): ?>
@@ -457,9 +458,12 @@ $_page = basename($_SERVER['PHP_SELF']);
   </div>
 
   <!-- Games Grid -->
-  <div class="grid">
+  <div class="grid" id="gamesGrid">
     <?php if ($games && $games->num_rows): while ($g = $games->fetch_assoc()): ?>
-      <div class="game-card">
+      <div class="game-card" 
+           data-name="<?= e(strtolower($g['name'])) ?>" 
+           data-category="<?= e(strtolower($g['category'] ?? '')) ?>"
+           data-description="<?= e(strtolower($g['description'] ?? '')) ?>">
         <a href="game-detail.php?id=<?= $g['id'] ?>">
           <div class="game-cover">
             <img src="uploads/<?= e($g['image']) ?>"
@@ -485,11 +489,52 @@ $_page = basename($_SERVER['PHP_SELF']);
         </div>
       </div>
     <?php endwhile; else: ?>
-      <p class="text-muted">No games found.</p>
+      <p class="text-muted" id="noGamesMsg">No games found.</p>
     <?php endif; ?>
   </div>
+
+  <!-- Live search "no results" message -->
+  <p class="text-muted" id="liveNoResults" style="display:none; margin-top:1.5rem;">No games match your search.</p>
 </div>
 
 <footer class="footer">&copy; <?= date('Y') ?> GamePoint</footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const searchInput   = document.getElementById('searchInput');
+  const cards         = document.querySelectorAll('#gamesGrid .game-card');
+  const liveNoResults = document.getElementById('liveNoResults');
+  const serverNoMsg   = document.getElementById('noGamesMsg');
+
+  if (!searchInput) return;
+
+  searchInput.addEventListener('input', function () {
+    const query = this.value.trim().toLowerCase();
+    let visibleCount = 0;
+
+    cards.forEach(card => {
+      const name        = card.dataset.name || '';
+      const category    = card.dataset.category || '';
+      const description = card.dataset.description || '';
+
+      const match = name.includes(query) || 
+                    category.includes(query) || 
+                    description.includes(query);
+
+      card.style.display = match ? '' : 'none';
+      if (match) visibleCount++;
+    });
+
+    if (liveNoResults) {
+      liveNoResults.style.display = (visibleCount === 0 && query !== '') ? 'block' : 'none';
+    }
+
+    if (serverNoMsg) {
+      serverNoMsg.style.display = (query !== '') ? 'none' : '';
+    }
+  });
+});
+</script>
+
 </body>
 </html>

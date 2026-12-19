@@ -1,5 +1,6 @@
 <?php
 include "config.php";
+include "algorithm.php";   // needed for recommendations
 require_login();
 $user = current_user();
 $uid  = (int)$user['id'];
@@ -27,6 +28,7 @@ $items = $conn->query("
 
 $cart  = [];
 $total = 0;
+$cart_game_ids = [];
 
 while ($row = $items->fetch_assoc()) {
     $p = get_game_price($row['price'], $row['id']);
@@ -36,8 +38,48 @@ while ($row = $items->fetch_assoc()) {
     $row['discount']    = $p['discount'];
     $cart[] = $row;
     $total += $p['final'];
+    $cart_game_ids[] = (int)$row['id'];
 }
-?><!DOCTYPE html>
+
+// ========== YOU MAY LIKE (4 related games) ==========
+$related = [];
+
+if (!empty($cart_game_ids)) {
+    // Use the first game in cart as main seed (best for series)
+    $seed_id = $cart_game_ids[0];
+
+    // Get related games (series + category)
+    $related = get_related_games($seed_id, $uid, 8);
+
+    // Also try other games in cart if we need more variety
+    if (count($related) < 4 && count($cart_game_ids) > 1) {
+        foreach (array_slice($cart_game_ids, 1) as $gid) {
+            $extra = get_related_games($gid, $uid, 4);
+            foreach ($extra as $g) {
+                $already = false;
+                foreach ($related as $r) {
+                    if ($r['id'] == $g['id']) { $already = true; break; }
+                }
+                if (!$already && !in_array($g['id'], $cart_game_ids)) {
+                    $related[] = $g;
+                }
+                if (count($related) >= 4) break 2;
+            }
+        }
+    }
+
+    // Final filter: remove anything already in cart and limit to 4
+    $final_related = [];
+    foreach ($related as $g) {
+        if (!in_array($g['id'], $cart_game_ids)) {
+            $final_related[] = $g;
+        }
+        if (count($final_related) >= 4) break;
+    }
+    $related = $final_related;
+}
+?>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -93,11 +135,50 @@ tr:hover td { background: var(--bg-card-hover); }
 .discount-badge { background: var(--accent-pink); color: white; font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 999px; }
 .game-price { color: var(--accent-cyan); font-weight: 700; }
 
+/* Grid for related games */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1.25rem;
+}
+.game-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: var(--transition);
+  display: flex;
+  flex-direction: column;
+}
+.game-card:hover {
+  transform: translateY(-5px);
+  border-color: var(--accent-cyan);
+  box-shadow: 0 10px 25px rgba(0,229,255,0.12);
+}
+.game-cover {
+  height: 180px;
+  background: #0f1424;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.game-cover img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.game-body { padding: 1rem; flex: 1; display: flex; flex-direction: column; }
+.game-body h3 { font-size: 1rem; margin-bottom: 0.3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game-meta { color: var(--text-muted); font-size: 0.8rem; margin-bottom: 0.5rem; }
+.game-actions { margin-top: auto; padding-top: 0.6rem; }
+
 .footer { border-top: 1px solid var(--border); padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.9rem; }
 .text-center { text-align: center; }
 .text-muted { color: var(--text-muted); }
 .text-cyan { color: var(--accent-cyan); }
 .mt-3 { margin-top: 1.5rem; }
+.mt-4 { margin-top: 2.5rem; }
 .mb-3 { margin-bottom: 1.5rem; }
 .flex-between { display: flex; justify-content: space-between; align-items: center; }
 
@@ -210,6 +291,48 @@ $_page = basename($_SERVER['PHP_SELF']);
       <h3>Total: <span class="text-cyan">Rs. <?= number_format($total, 2) ?></span></h3>
       <a href="payment.php" class="btn btn-primary btn-lg">Proceed to Payment</a>
     </div>
+
+    <!-- ========== YOU MAY LIKE ========== -->
+    <?php if (!empty($related)): ?>
+      <div class="mt-4">
+        <h2 class="section-title" style="font-size:1.3rem;">
+          <i class="fas fa-heart"></i> You May Like
+        </h2>
+        <div class="grid">
+          <?php foreach ($related as $g): ?>
+            <?php
+              // Use your existing card renderer if available
+              if (function_exists('render_game_card')) {
+                  render_game_card($g, $user);
+              } else {
+                  // Fallback simple card
+                  $price_info = get_game_price($g['price'], $g['id']);
+            ?>
+              <div class="game-card">
+                <div class="game-cover">
+                  <?php if (!empty($g['cover'])): ?>
+                    <img src="<?= e($g['cover']) ?>" alt="<?= e($g['name']) ?>">
+                  <?php else: ?>
+                    <i class="fas fa-gamepad" style="font-size:2.5rem;color:var(--text-muted)"></i>
+                  <?php endif; ?>
+                </div>
+                <div class="game-body">
+                  <h3><?= e($g['name']) ?></h3>
+                  <div class="game-meta"><?= e($g['category']) ?></div>
+                  <div class="game-price">
+                    <?= $price_info['final'] == 0 ? 'FREE' : 'Rs. ' . number_format($price_info['final'], 2) ?>
+                  </div>
+                  <div class="game-actions">
+                    <a href="game.php?id=<?= $g['id'] ?>" class="btn btn-primary btn-sm">View</a>
+                  </div>
+                </div>
+              </div>
+            <?php } ?>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    <?php endif; ?>
+
   <?php endif; ?>
 </div>
 

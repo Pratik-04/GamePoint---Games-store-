@@ -1,13 +1,49 @@
 <?php
 include "config.php";
-$user = current_user();
-$games = $conn->query("SELECT * FROM games ORDER BY id DESC LIMIT 8");
-?><!DOCTYPE html>
+include "algorithm.php";
+
+$user   = current_user();
+$_role  = user_role();
+$_cc    = cart_count();
+$_page  = basename($_SERVER['PHP_SELF']);
+
+// Get recommendations + scores (top 5)
+$result = hybrid_recommendations($user ? $user['id'] : null, null, 5, true);
+
+$recommended = $result['games'] ?? $result;
+$scores      = $result['scores'] ?? [];
+
+// Build name + score list for console
+$scoreList = [];
+foreach ($recommended as $g) {
+    $gid = $g['id'];
+    $scoreList[] = [
+        'name'  => $g['name'],
+        'score' => $scores[$gid] ?? 0
+    ];
+}
+
+// Sort by score high → low
+usort($scoreList, function($a, $b) {
+    return $b['score'] <=> $a['score'];
+});
+
+// Keep only top 5
+$scoreList = array_slice($scoreList, 0, 5);
+
+// Popular / Trending games
+$popular = get_popular_games(8);
+
+// Latest games
+$latest_stmt = $conn->query("SELECT * FROM games ORDER BY id DESC LIMIT 8");
+$latest = $latest_stmt ? $latest_stmt->fetch_all(MYSQLI_ASSOC) : [];
+?>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Home | GamePoint</title>
+  <title>GamePoint — Discover & Play</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
   <style>
 :root {
@@ -30,7 +66,7 @@ img { max-width: 100%; display: block; }
 .nav-links { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
 .nav-links a { color: var(--text-secondary); font-size: 0.95rem; font-weight: 500; }
 .nav-links a:hover, .nav-links a.active { color: var(--accent-cyan); }
-.nav-actions { display: flex; align-items: center; gap: 0.75rem; }
+.nav-actions { display: flex; align-items: center; gap: 0.75rem; position: relative; z-index: 10; }
 .nav-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--bg-card); display: flex; align-items: center; justify-content: center; color: var(--text-secondary); position: relative; }
 .nav-icon:hover { background: var(--bg-card-hover); color: var(--accent-cyan); }
 .badge { position: absolute; top: -4px; right: -4px; background: var(--accent-pink); color: white; font-size: 0.65rem; font-weight: 700; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
@@ -41,13 +77,11 @@ img { max-width: 100%; display: block; }
 .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,229,255,0.35); }
 .btn-secondary { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border); }
 .btn-secondary:hover { background: var(--bg-card-hover); border-color: var(--accent-cyan); }
-.btn-danger { background: var(--danger); color: white; }
 .btn-sm { padding: 0.45rem 1rem; font-size: 0.85rem; }
 .btn-lg { padding: 0.9rem 1.8rem; font-size: 1.05rem; }
 
 .container { max-width: 1280px; margin: 0 auto; padding: 0 1.5rem; }
 .page { padding: 2rem 0 4rem; min-height: calc(100vh - 140px); }
-.section-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.25rem; }
 
 .grid {
   display: grid;
@@ -70,9 +104,8 @@ img { max-width: 100%; display: block; }
   box-shadow: 0 12px 30px rgba(0,229,255,0.12);
 }
 
-/* ===== COVER - FULL IMAGE VISIBLE + GOOD SIZE ===== */
 .game-cover {
-  height: 220px;                          /* taller so image looks bigger */
+  height: 220px;
   width: 100%;
   background: #0f1424;
   display: flex;
@@ -80,18 +113,16 @@ img { max-width: 100%; display: block; }
   justify-content: center;
   position: relative;
   overflow: hidden;
-  border-radius: var(--radius) var(--radius) 0 0;  /* curved edges */
+  border-radius: var(--radius) var(--radius) 0 0;
 }
-
 .game-cover img {
   max-width: 100%;
   max-height: 100%;
   width: auto;
   height: auto;
-  object-fit: contain;                    /* shows the FULL image */
+  object-fit: contain;
   display: block;
 }
-/* ================================================= */
 
 .game-body { padding: 1.1rem; flex: 1; display: flex; flex-direction: column; }
 .game-body h3 { font-size: 1.05rem; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -104,61 +135,108 @@ img { max-width: 100%; display: block; }
 .original-price { color: var(--text-muted); text-decoration: line-through; font-size: 0.9rem; font-weight: 500; }
 .discount-badge { background: var(--accent-pink); color: white; font-size: 0.7rem; font-weight: 700; padding: 0.15rem 0.45rem; border-radius: 999px; }
 
-.hero { text-align: center; padding: 4.5rem 1.5rem 3.5rem; background: radial-gradient(ellipse at top, rgba(124,58,237,0.15), transparent 60%); }
-.hero h1 { font-size: clamp(2rem, 5vw, 3rem); margin-bottom: 1rem; background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-.hero p { color: var(--text-secondary); max-width: 560px; margin: 0 auto 1.75rem; font-size: 1.1rem; }
-.hero-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
-
 .footer { border-top: 1px solid var(--border); padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.9rem; }
 .text-muted { color: var(--text-muted); }
 .text-cyan { color: var(--accent-cyan); }
-.mb-3 { margin-bottom: 1.5rem; }
-.flex-between { display: flex; justify-content: space-between; align-items: center; }
+.mb-4 { margin-bottom: 2.5rem; }
 
-@media (max-width: 768px) { .nav-links { display: none; } .hero { padding: 3rem 1rem; } }
+.hero {
+  background: linear-gradient(135deg, #0d1220 0%, #12172b 50%, #1a1040 100%);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 3.5rem 2.5rem;
+  margin-bottom: 3rem;
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  right: -20%;
+  width: 500px;
+  height: 500px;
+  background: radial-gradient(circle, rgba(0,229,255,0.12) 0%, transparent 70%);
+  pointer-events: none;
+}
+.hero-content { position: relative; z-index: 1; max-width: 640px; }
+.hero h1 {
+  font-size: 2.6rem;
+  font-weight: 800;
+  line-height: 1.2;
+  margin-bottom: 1rem;
+  background: linear-gradient(135deg, #fff 30%, var(--accent-cyan));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero p {
+  color: var(--text-secondary);
+  font-size: 1.15rem;
+  margin-bottom: 1.75rem;
+  line-height: 1.6;
+}
+.hero-actions { display: flex; gap: 1rem; flex-wrap: wrap; }
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.section-header h2 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+@media (max-width: 768px) {
+  .nav-links { display: none; }
+  .hero { padding: 2.2rem 1.5rem; }
+  .hero h1 { font-size: 1.9rem; }
+}
   </style>
 </head>
 <body>
-<?php
-$_u = current_user();
-$_role = user_role();
-$_cc = cart_count();
-$_page = basename($_SERVER['PHP_SELF']);
-?>
+
 <nav class="navbar">
   <div class="nav-container">
-    <a href="<?= $_u ? role_home() : 'index.php' ?>" class="logo">
+    <a href="<?= $user ? role_home() : 'index.php' ?>" class="logo">
       <div class="logo-icon">🎮</div> GamePoint
     </a>
     <div class="nav-links">
       <?php if ($_role === 'admin'): ?>
-        <a href="admin-dashboard.php" class="<?= $_page=='admin-dashboard.php'?'active':'' ?>">Dashboard</a>
-        <a href="admin-games.php" class="<?= $_page=='admin-games.php'?'active':'' ?>">Games</a>
-        <a href="admin-users.php" class="<?= $_page=='admin-users.php'?'active':'' ?>">Users</a>
-        <a href="admin-orders.php" class="<?= $_page=='admin-orders.php'?'active':'' ?>">Orders</a>
-        <a href="admin-categories.php" class="<?= $_page=='admin-categories.php'?'active':'' ?>">Categories</a>
-        <a href="index.php">Store</a>
+        <a href="admin-dashboard.php">Dashboard</a>
+        <a href="admin-games.php">Games</a>
+        <a href="admin-users.php">Users</a>
+        <a href="admin-orders.php">Orders</a>
+        <a href="admin-categories.php">Categories</a>
+        <a href="index.php" class="active">Store</a>
       <?php elseif ($_role === 'developer'): ?>
-        <a href="dev-dashboard.php" class="<?= $_page=='dev-dashboard.php'?'active':'' ?>">Dashboard</a>
-        <a href="dev-add-game.php" class="<?= $_page=='dev-add-game.php'?'active':'' ?>">Add Game</a>
-        <a href="dev-manage-games.php" class="<?= $_page=='dev-manage-games.php'?'active':'' ?>">My Games</a>
-        <a href="dev-sales.php" class="<?= $_page=='dev-sales.php'?'active':'' ?>">Sales</a>
-        <a href="index.php">Store</a>
+        <a href="dev-dashboard.php">Dashboard</a>
+        <a href="dev-add-game.php">Add Game</a>
+        <a href="dev-manage-games.php">My Games</a>
+        <a href="dev-sales.php">Sales</a>
+        <a href="index.php" class="active">Store</a>
         <a href="library.php">Library</a>
       <?php elseif ($_role === 'user'): ?>
-        <a href="index.php" class="<?= $_page=='index.php'?'active':'' ?>">Home</a>
-        <a href="games.php" class="<?= $_page=='games.php'?'active':'' ?>">Games</a>
-        <a href="library.php" class="<?= $_page=='library.php'?'active':'' ?>">Library</a>
-        <a href="wishlist.php" class="<?= $_page=='wishlist.php'?'active':'' ?>">Wishlist</a>
-        <a href="orders.php" class="<?= $_page=='orders.php'?'active':'' ?>">Orders</a>
-        <a href="profile.php" class="<?= $_page=='profile.php'?'active':'' ?>">Profile</a>
+        <a href="index.php" class="active">Home</a>
+        <a href="games.php">Games</a>
+        <a href="library.php">Library</a>
+        <a href="wishlist.php">Wishlist</a>
+        <a href="orders.php">Orders</a>
+        <a href="profile.php">Profile</a>
       <?php else: ?>
-        <a href="index.php" class="<?= $_page=='index.php'?'active':'' ?>">Home</a>
-        <a href="games.php" class="<?= $_page=='games.php'?'active':'' ?>">Games</a>
+        <a href="index.php" class="active">Home</a>
+        <a href="games.php">Games</a>
       <?php endif; ?>
     </div>
     <div class="nav-actions">
-      <?php if ($_u): ?>
+      <?php if ($user): ?>
         <?php if ($_role === 'user' || $_role === 'developer'): ?>
           <a href="cart.php" class="nav-icon" title="Cart">
             <i class="fas fa-shopping-cart"></i>
@@ -166,7 +244,7 @@ $_page = basename($_SERVER['PHP_SELF']);
           </a>
           <a href="wishlist.php" class="nav-icon" title="Wishlist"><i class="fas fa-heart"></i></a>
         <?php endif; ?>
-        <a href="profile.php" class="user-avatar" title="<?= e($_u['name']) ?>"><?= e(initials($_u['name'])) ?></a>
+        <a href="profile.php" class="user-avatar" title="<?= e($user['name']) ?>"><?= e(initials($user['name'])) ?></a>
         <a href="logout.php" class="btn btn-secondary btn-sm">Logout</a>
       <?php else: ?>
         <a href="login.php" class="btn btn-secondary btn-sm">Login</a>
@@ -176,54 +254,88 @@ $_page = basename($_SERVER['PHP_SELF']);
   </div>
 </nav>
 
-<section class="hero">
-  <h1>Discover. Buy. Play.</h1>
-  <p>Your ultimate digital games store. Explore top titles, build your library, and level up your gaming.</p>
-  <div class="hero-actions">
-    <a href="games.php" class="btn btn-primary btn-lg"><i class="fas fa-gamepad"></i> Explore Games</a>
-    <?php if (!$user): ?>
-      <a href="register.php" class="btn btn-secondary btn-lg">Join Free</a>
-    <?php endif; ?>
-  </div>
-</section>
-
 <div class="container page">
-  <div class="flex-between mb-3">
-    <h2 class="section-title" style="margin:0">🔥 Popular Games</h2>
-    <a href="games.php" class="text-cyan">View All →</a>
+
+  <section class="hero">
+    <div class="hero-content">
+      <h1>Discover Your Next Favorite Game</h1>
+      <p>
+        Explore games with smart recommendations powered by 
+        <strong class="text-cyan">Hybrid Filtering</strong> — Series + Content-Based + Collaborative Filtering.
+      </p>
+      <div class="hero-actions">
+        <a href="games.php" class="btn btn-primary btn-lg">
+          <i class="fas fa-gamepad"></i> Browse All Games
+        </a>
+        <a href="algorithm.php" class="btn btn-secondary btn-lg">
+          <i class="fas fa-brain"></i> How Recommendations Work
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <?php if (is_array($recommended) && count($recommended) > 0): ?>
+    <div class="section-header">
+      <h2>
+        <?= $user ? '🎯 Recommended For You' : '🔗 Related Games' ?>
+      </h2>
+      <a href="games.php" class="text-cyan">View all →</a>
+    </div>
+    <div class="grid mb-4">
+      <?php foreach (array_slice($recommended, 0, 4) as $g): ?>
+        <?php render_game_card($g, $user); ?>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+
+  <?php if (!empty($popular)): ?>
+    <div class="section-header">
+      <h2>📈 Trending Now</h2>
+      <a href="games.php" class="text-cyan">View all →</a>
+    </div>
+    <div class="grid mb-4">
+      <?php foreach (array_slice($popular, 0, 4) as $g): ?>
+        <?php render_game_card($g, $user); ?>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+
+  <?php if (!empty($latest)): ?>
+    <div class="section-header">
+      <h2>🆕 New Releases</h2>
+      <a href="games.php" class="text-cyan">View all →</a>
+    </div>
+    <div class="grid mb-4">
+      <?php foreach (array_slice($latest, 0, 4) as $g): ?>
+        <?php render_game_card($g, $user); ?>
+      <?php endforeach; ?>
+    </div>
+  <?php endif; ?>
+
+  <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; text-align: center; margin-top: 1rem;">
+    <h2 style="font-size: 1.6rem; margin-bottom: 0.75rem;">Ready to explore more?</h2>
+    <p class="text-muted" style="margin-bottom: 1.5rem; max-width: 500px; margin-left: auto; margin-right: auto;">
+      Browse the full catalog or let our Hybrid Recommendation System suggest games just for you.
+    </p>
+    <a href="games.php" class="btn btn-primary btn-lg">
+      <i class="fas fa-search"></i> Explore All Games
+    </a>
   </div>
 
-  <div class="grid">
-    <?php if ($games && $games->num_rows > 0): while ($g = $games->fetch_assoc()): ?>
-      <div class="game-card">
-        <a href="game-detail.php?id=<?= $g['id'] ?>">
-          <div class="game-cover">
-            <img src="uploads/<?= e($g['image']) ?>" alt="<?= e($g['name']) ?>"
-                 onerror="this.style.display='none'; this.parentElement.innerHTML='🎮';">
-          </div>
-        </a>
-        <div class="game-body">
-          <h3><?= e($g['name']) ?></h3>
-          <p class="game-meta"><?= e($g['category']) ?></p>
-          <?= price_html($g['price'], $g['id']) ?>
-          <div class="game-actions">
-            <a href="game-detail.php?id=<?= $g['id'] ?>" class="btn btn-primary btn-sm">View</a>
-            <?php if ($user): ?>
-              <?php if (is_in_library($user['id'], $g['id'])): ?>
-                <span class="btn btn-secondary btn-sm" style="opacity:0.7;cursor:default;">In Library</span>
-              <?php else: ?>
-                <a href="games.php?add=<?= $g['id'] ?>" class="btn btn-secondary btn-sm">+ Cart</a>
-              <?php endif; ?>
-            <?php endif; ?>
-          </div>
-        </div>
-      </div>
-    <?php endwhile; else: ?>
-      <p class="text-muted">No games yet. Import database.sql first.</p>
-    <?php endif; ?>
-  </div>
 </div>
 
-<footer class="footer">&copy; <?= date('Y') ?> GamePoint — 6th Sem Project</footer>
+<footer class="footer">
+  &copy; <?= date('Y') ?> GamePoint — 6th Sem Project
+</footer>
+
+<script>
+  // Top 5 Recommended Games (Name + Score) - High to Low
+  const topScores = <?= json_encode($scoreList, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?>;
+
+  console.log("%c🎯 Top 5 Recommended Games (by Similarity Score)", "color: #00e5ff; font-weight: bold; font-size: 14px;");
+  console.table(topScores);
+  console.log("Higher score = better match");
+</script>
+
 </body>
 </html>

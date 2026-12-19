@@ -3,7 +3,14 @@ include "config.php";
 require_login();
 $user = current_user();
 $uid = (int)$user['id'];
-$games = $conn->query("SELECT g.*, l.purchased_at FROM library l JOIN games g ON l.game_id=g.id WHERE l.user_id=$uid ORDER BY l.purchased_at DESC");
+// Include product_key so we can show status if needed
+$games = $conn->query("
+  SELECT g.*, l.purchased_at, l.product_key
+  FROM library l
+  JOIN games g ON l.game_id = g.id
+  WHERE l.user_id = $uid
+  ORDER BY l.purchased_at DESC
+");
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -122,6 +129,11 @@ img { max-width: 100%; display: block; }
 .btn-sm { padding: 0.45rem 1rem; font-size: 0.85rem; }
 .btn-lg { padding: 0.9rem 1.8rem; font-size: 1.05rem; }
 .btn-block { width: 100%; }
+.btn:disabled, .btn.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
 
 /* Layout */
 .container { max-width: 1280px; margin: 0 auto; padding: 0 1.5rem; }
@@ -138,8 +150,6 @@ img { max-width: 100%; display: block; }
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 1.5rem;
 }
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
-.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem; }
 
 /* Game card */
 .game-card {
@@ -186,129 +196,6 @@ img { max-width: 100%; display: block; }
 .game-price.free { color: var(--success); }
 .game-actions { display: flex; gap: 0.5rem; margin-top: auto; padding-top: 0.85rem; flex-wrap: wrap; }
 
-/* Forms */
-.form-group { margin-bottom: 1.1rem; }
-.form-group label { display: block; margin-bottom: 0.4rem; color: var(--text-secondary); font-size: 0.9rem; font-weight: 500; }
-.form-control {
-  width: 100%;
-  padding: 0.8rem 1rem;
-  background: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 0.95rem;
-  transition: var(--transition);
-}
-.form-control:focus { outline: none; border-color: var(--accent-cyan); box-shadow: 0 0 0 3px rgba(0,229,255,0.15); }
-textarea.form-control { min-height: 100px; resize: vertical; }
-select.form-control { cursor: pointer; }
-
-/* Auth box */
-.auth-wrapper {
-  min-height: calc(100vh - 80px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 2rem 1rem;
-}
-.auth-box {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 2.5rem;
-  width: 100%;
-  max-width: 420px;
-}
-.auth-box h1 { text-align: center; margin-bottom: 0.5rem; font-size: 1.6rem; }
-.auth-box .subtitle { text-align: center; color: var(--text-secondary); margin-bottom: 1.75rem; font-size: 0.95rem; }
-
-/* Alerts */
-.alert {
-  padding: 0.85rem 1.1rem;
-  border-radius: var(--radius-sm);
-  margin-bottom: 1.25rem;
-  font-size: 0.9rem;
-}
-.alert-error { background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
-.alert-success { background: rgba(34,197,94,0.15); color: #86efac; border: 1px solid rgba(34,197,94,0.3); }
-.alert-info { background: rgba(0,229,255,0.1); color: var(--accent-cyan); border: 1px solid rgba(0,229,255,0.25); }
-
-/* Tables */
-.table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
-table { width: 100%; border-collapse: collapse; background: var(--bg-card); }
-th, td { padding: 0.95rem 1.1rem; text-align: left; border-bottom: 1px solid var(--border); }
-th { background: var(--bg-nav); color: var(--accent-cyan); font-weight: 600; font-size: 0.9rem; }
-tr:last-child td { border-bottom: none; }
-tr:hover td { background: var(--bg-card-hover); }
-
-/* Stats */
-.stat-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem;
-  text-align: center;
-}
-.stat-card h2 { font-size: 1.9rem; color: var(--accent-cyan); margin-bottom: 0.3rem; }
-.stat-card p { color: var(--text-secondary); font-size: 0.9rem; }
-
-/* Hero */
-.hero {
-  text-align: center;
-  padding: 4.5rem 1.5rem 3.5rem;
-  background: radial-gradient(ellipse at top, rgba(124,58,237,0.15), transparent 60%);
-}
-.hero h1 {
-  font-size: clamp(2rem, 5vw, 3rem);
-  margin-bottom: 1rem;
-  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-.hero p { color: var(--text-secondary); max-width: 560px; margin: 0 auto 1.75rem; font-size: 1.1rem; }
-.hero-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
-
-/* Filters / chips */
-.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
-.chip {
-  padding: 0.45rem 1rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 0.875rem;
-  color: var(--text-secondary);
-}
-.chip:hover, .chip.active {
-  background: var(--accent-cyan);
-  color: #0a0e1a;
-  border-color: var(--accent-cyan);
-}
-
-/* Sidebar layout for admin/dev */
-.dashboard-layout {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 1.5rem;
-  min-height: calc(100vh - 80px);
-}
-.sidebar {
-  background: var(--bg-nav);
-  border-right: 1px solid var(--border);
-  padding: 1.5rem 1rem;
-}
-.sidebar a {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.7rem 1rem;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  margin-bottom: 0.25rem;
-  font-size: 0.95rem;
-}
-.sidebar a:hover, .sidebar a.active {
-  background: var(--bg-card);
-  color: var(--accent-cyan);
-}
-.main-content { padding: 1.5rem 1.5rem 3rem; }
-
 /* Footer */
 .footer {
   border-top: 1px solid var(--border);
@@ -336,10 +223,7 @@ tr:hover td { background: var(--bg-card-hover); }
 .gap-2 { gap: 1rem; }
 
 @media (max-width: 768px) {
-  .dashboard-layout { grid-template-columns: 1fr; }
-  .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
   .nav-links { display: none; }
-  .hero { padding: 3rem 1rem; }
 }
   </style>
 </head>
@@ -404,6 +288,7 @@ $_page = basename($_SERVER['PHP_SELF']);
 
 <div class="container page">
   <h1 class="section-title"><i class="fas fa-book"></i> My Library</h1>
+
   <?php if ($games && $games->num_rows): ?>
   <div class="grid">
     <?php while ($g = $games->fetch_assoc()): ?>
@@ -415,9 +300,25 @@ $_page = basename($_SERVER['PHP_SELF']);
         <div class="game-body">
           <h3><?= e($g['name']) ?></h3>
           <p class="game-meta">Purchased <?= date('d M Y', strtotime($g['purchased_at'])) ?></p>
-          <a href="#" class="btn btn-success btn-sm" onclick="alert('Game launch is simulated.');return false;">
-            <i class="fas fa-play"></i> Play
-          </a>
+          <?php if (!empty($g['product_key'])): ?>
+            <p class="game-meta text-cyan" style="font-size:0.8rem">
+              Key: <?= e(substr($g['product_key'], 0, 4) . '••••' . substr($g['product_key'], -4)) ?>
+            </p>
+          <?php endif; ?>
+
+          <div class="game-actions">
+            <?php if (!empty($g['game_folder'])): ?>
+              <!-- Personalized install: credentials injected from DB into the ZIP -->
+              <a href="download.php?id=<?= (int)$g['id'] ?>"
+                 class="btn btn-success btn-sm">
+                <i class="fas fa-download"></i> Install
+              </a>
+            <?php else: ?>
+              <button class="btn btn-secondary btn-sm" disabled>
+                <i class="fas fa-ban"></i> Not Available
+              </button>
+            <?php endif; ?>
+          </div>
         </div>
       </div>
     <?php endwhile; ?>
@@ -429,6 +330,7 @@ $_page = basename($_SERVER['PHP_SELF']);
     </div>
   <?php endif; ?>
 </div>
+
 <footer class="footer">&copy; <?= date('Y') ?> GamePoint</footer>
 </body>
 </html>

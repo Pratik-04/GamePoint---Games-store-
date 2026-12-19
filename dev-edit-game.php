@@ -37,37 +37,59 @@ if (isset($_POST['update'])) {
     $price = (float)($_POST['price'] ?? 0);
     $cats  = $_POST['categories'] ?? [];
     $cat   = is_array($cats) ? implode(',', array_map('trim', $cats)) : '';
-    $img   = $game['image']; // keep old image by default
+    $img   = $game['image'];          // keep old image by default
+    $game_folder = $game['game_folder'] ?? null; // keep old ZIP by default
 
     if (!$name) {
         $err = "Name is required.";
     } elseif (empty($cats)) {
         $err = "Please select at least one category.";
     } else {
-        // New image uploaded?
+        // ===== New Cover Image? =====
         if (isset($_FILES['image']) && $_FILES['image']['error'] === 0) {
             $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
             if (in_array($ext, ['jpg','jpeg','png','gif','webp'])) {
                 $img = uniqid('g_') . '.' . $ext;
+                if (!is_dir(__DIR__ . '/uploads')) {
+                    mkdir(__DIR__ . '/uploads', 0755, true);
+                }
                 move_uploaded_file($_FILES['image']['tmp_name'], __DIR__ . '/uploads/' . $img);
             }
         }
 
-        $stmt = $conn->prepare("UPDATE games SET name=?, description=?, price=?, image=?, category=? WHERE id=? AND developer_id=?");
-        $stmt->bind_param("ssdssii", $name, $desc, $price, $img, $cat, $id, $uid);
-        if ($stmt->execute()) {
-            $msg = "Game updated successfully!";
-            // Refresh game data
-            $game['name']        = $name;
-            $game['description'] = $desc;
-            $game['price']       = $price;
-            $game['image']       = $img;
-            $game['category']    = $cat;
-            $selected_cats       = $cats;
-        } else {
-            $err = "Failed to update game.";
+        // ===== New Game Folder ZIP? =====
+        if (isset($_FILES['game_folder']) && $_FILES['game_folder']['error'] === 0) {
+            $ext = strtolower(pathinfo($_FILES['game_folder']['name'], PATHINFO_EXTENSION));
+            if ($ext === 'zip') {
+                $game_folder = uniqid('game_') . '.zip';
+                if (!is_dir(__DIR__ . '/game_uploads')) {
+                    mkdir(__DIR__ . '/game_uploads', 0755, true);
+                }
+                move_uploaded_file($_FILES['game_folder']['tmp_name'], __DIR__ . '/game_uploads/' . $game_folder);
+            } else {
+                $err = "Game folder must be a .zip file.";
+            }
         }
-        $stmt->close();
+
+        if (empty($err)) {
+            $stmt = $conn->prepare("UPDATE games SET name=?, description=?, price=?, image=?, game_folder=?, category=? WHERE id=? AND developer_id=?");
+            $stmt->bind_param("ssdsssii", $name, $desc, $price, $img, $game_folder, $cat, $id, $uid);
+
+            if ($stmt->execute()) {
+                $msg = "Game updated successfully!";
+                // Refresh game data
+                $game['name']        = $name;
+                $game['description'] = $desc;
+                $game['price']       = $price;
+                $game['image']       = $img;
+                $game['game_folder'] = $game_folder;
+                $game['category']    = $cat;
+                $selected_cats       = $cats;
+            } else {
+                $err = "Failed to update game.";
+            }
+            $stmt->close();
+        }
     }
 }
 ?>
@@ -262,7 +284,7 @@ textarea.form-control { min-height: 110px; resize: vertical; }
   box-shadow: 0 4px 12px rgba(0,229,255,0.25);
 }
 
-/* Image preview - larger */
+/* Image preview */
 .image-preview-box {
   background: var(--bg-input);
   border: 1px solid var(--border);
@@ -434,6 +456,22 @@ $_page = basename($_SERVER['PHP_SELF']);
             <div class="form-group">
               <label>Cover Image <span style="color:var(--text-muted);font-weight:400">(leave empty to keep current)</span></label>
               <input type="file" name="image" id="imageInput" class="form-control" accept="image/*">
+            </div>
+
+            <!-- NEW: Game Folder ZIP -->
+            <div class="form-group">
+              <label>Game Folder (ZIP) <span style="color:var(--text-muted);font-weight:400">(leave empty to keep current)</span></label>
+              <input type="file" name="game_folder" class="form-control" accept=".zip,application/zip">
+              
+              <?php if (!empty($game['game_folder'])): ?>
+                <div style="margin-top:0.5rem; font-size:0.85rem; color:var(--accent-cyan);">
+                  <i class="fas fa-file-archive"></i> Current: <strong><?= e($game['game_folder']) ?></strong>
+                </div>
+              <?php else: ?>
+                <div style="margin-top:0.5rem; font-size:0.85rem; color:var(--text-muted);">
+                  No game folder uploaded yet.
+                </div>
+              <?php endif; ?>
             </div>
 
             <button type="submit" name="update" class="btn btn-primary">Update Game</button>
