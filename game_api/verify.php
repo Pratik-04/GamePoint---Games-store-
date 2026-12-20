@@ -2,7 +2,12 @@
 require __DIR__ . '/config.php';
 
 if (empty($_SESSION['user_id'])) out(false, 'Not logged in.');
-if ($GAME_ID <= 0) out(false, 'Server setup: set $GAME_ID in game_api/config.php');
+
+// The game sends only its short name ('fighter', 'froza'). The real game_id comes from config.php.
+$game = $_POST['game'] ?? '';
+if (!isset($GAMES[$game])) out(false, 'Unknown game.');
+$GAME_ID = (int)$GAMES[$game];
+if ($GAME_ID <= 0) out(false, "Server setup: set the game id for '$game' in game_api/config.php");
 
 $user_id = (int)$_SESSION['user_id'];
 

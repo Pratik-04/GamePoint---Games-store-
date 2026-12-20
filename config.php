@@ -181,6 +181,104 @@ function price_html($price, $game_id = null) {
 
 
 //game in lib or not 
+
+/** Generate a unique product key for library */
+function generate_product_key() {
+    global $conn;
+    for ($i = 0; $i < 12; $i++) {
+        $key = strtoupper(substr(bin2hex(random_bytes(8)), 0, 4) . '-' .
+                          substr(bin2hex(random_bytes(8)), 0, 4) . '-' .
+                          substr(bin2hex(random_bytes(8)), 0, 4) . '-' .
+                          substr(bin2hex(random_bytes(8)), 0, 4));
+        $key = 'GP-' . $key;
+        $chk = $conn->query("SELECT id FROM library WHERE product_key = '" . $conn->real_escape_string($key) . "' LIMIT 1");
+        if (!$chk || $chk->num_rows === 0) {
+            return $key;
+        }
+    }
+    return 'GP-' . strtoupper(uniqid()) . '-' . strtoupper(bin2hex(random_bytes(2)));
+}
+
+/**
+ * Complete a paid order: mark payment COMPLETED, add games to library with product keys,
+ * write payment_items, clear cart/wishlist.
+ * $cart_items = [ ['game_id'=>int, 'price'=>float], ... ]
+ * Returns payment_id or 0 on failure.
+ */
+function complete_order($user_id, $transaction_uuid, $amount, $payment_method, $cart_items, $extra = []) {
+    global $conn;
+    $user_id = (int)$user_id;
+    $transaction_uuid = trim((string)$transaction_uuid);
+    $amount = (float)$amount;
+    $payment_method = substr(preg_replace('/[^a-z0-9_\-]/i', '', $payment_method), 0, 20) ?: 'demo';
+
+    if ($user_id <= 0 || $transaction_uuid === '' || empty($cart_items)) {
+        return 0;
+    }
+
+    // Already completed?
+    $stmt = $conn->prepare("SELECT id, status FROM payments WHERE transaction_uuid = ? LIMIT 1");
+    $stmt->bind_param("s", $transaction_uuid);
+    $stmt->execute();
+    $existing = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    if ($existing && $existing['status'] === 'COMPLETED') {
+        return (int)$existing['id'];
+    }
+
+    $txn_code = (string)($extra['transaction_code'] ?? '');
+    $ref_id   = (string)($extra['ref_id'] ?? '');
+    $resp     = isset($extra['response_data']) ? json_encode($extra['response_data']) : '';
+
+    if ($existing) {
+        $pid = (int)$existing['id'];
+        $stmt = $conn->prepare("UPDATE payments SET status='COMPLETED', payment_method=?, amount=?, transaction_code=?, ref_id=?, response_data=?, updated_at=NOW() WHERE id=?");
+        $stmt->bind_param("sdsssi", $payment_method, $amount, $txn_code, $ref_id, $resp, $pid);
+        $stmt->execute();
+        $stmt->close();
+    } else {
+        $stmt = $conn->prepare("INSERT INTO payments (user_id, transaction_uuid, amount, status, payment_method, transaction_code, ref_id, response_data) VALUES (?,?,?,'COMPLETED',?,?,?,?)");
+        $stmt->bind_param("isdssss", $user_id, $transaction_uuid, $amount, $payment_method, $txn_code, $ref_id, $resp);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return 0;
+        }
+        $pid = (int)$stmt->insert_id;
+        $stmt->close();
+    }
+
+    foreach ($cart_items as $g) {
+        $gid = (int)($g['game_id'] ?? 0);
+        $pr  = (float)($g['price'] ?? 0);
+        if ($gid <= 0) continue;
+
+        // payment_items (ignore duplicates)
+        $chk = $conn->query("SELECT id FROM payment_items WHERE payment_id=$pid AND game_id=$gid LIMIT 1");
+        if (!$chk || $chk->num_rows === 0) {
+            $stmt = $conn->prepare("INSERT INTO payment_items (payment_id, game_id, price) VALUES (?,?,?)");
+            $stmt->bind_param("iid", $pid, $gid, $pr);
+            $stmt->execute();
+            $stmt->close();
+        }
+
+        // library with product_key (required column)
+        $chk = $conn->query("SELECT id FROM library WHERE user_id=$user_id AND game_id=$gid LIMIT 1");
+        if (!$chk || $chk->num_rows === 0) {
+            $pkey = generate_product_key();
+            $stmt = $conn->prepare("INSERT INTO library (user_id, game_id, product_key) VALUES (?,?,?)");
+            $stmt->bind_param("iis", $user_id, $gid, $pkey);
+            $stmt->execute();
+            $stmt->close();
+        }
+
+        $conn->query("DELETE FROM wishlist WHERE user_id=$user_id AND game_id=$gid");
+    }
+
+    $conn->query("DELETE FROM cart WHERE user_id=$user_id");
+    return $pid;
+}
+
 function is_in_library($user_id, $game_id) {
     global $conn;
     $uid = (int)$user_id;
