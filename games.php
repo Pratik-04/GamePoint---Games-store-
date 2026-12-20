@@ -31,8 +31,8 @@ if (isset($_GET['wish']) && $user) {
 $cat = isset($_GET['cat']) ? $conn->real_escape_string(trim($_GET['cat'])) : '';
 $q   = isset($_GET['q'])   ? $conn->real_escape_string(trim($_GET['q']))   : '';
 
-// Build games query
-$sql = "SELECT * FROM games WHERE 1=1";
+// Build games query — ONLY approved games
+$sql = "SELECT * FROM games WHERE status = 'approved'";
 
 // Filter by category
 if ($cat !== '') {

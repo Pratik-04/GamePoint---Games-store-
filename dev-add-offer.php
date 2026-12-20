@@ -133,7 +133,7 @@ $_page = basename($_SERVER['PHP_SELF']);
         <a href="dev-manage-games.php" class="active">My Games</a>
         <a href="dev-sales.php">Sales</a>
         <a href="index.php">Store</a>
-        <a href="library.php">Library</a>
+        
       <?php endif; ?>
     </div>
     <div class="nav-actions">

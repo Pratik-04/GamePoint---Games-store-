@@ -203,7 +203,7 @@ $_page = basename($_SERVER['PHP_SELF']);
         <a href="dev-manage-games.php" class="<?= $_page=='dev-manage-games.php'?'active':'' ?>">My Games</a>
         <a href="dev-sales.php" class="<?= $_page=='dev-sales.php'?'active':'' ?>">Sales</a>
         <a href="index.php">Store</a>
-        <a href="library.php">Library</a>
+        
       <?php elseif ($_role === 'user'): ?>
         <a href="index.php" class="<?= $_page=='index.php'?'active':'' ?>">Home</a>
         <a href="games.php" class="<?= $_page=='games.php'?'active':'' ?>">Games</a>
@@ -219,12 +219,8 @@ $_page = basename($_SERVER['PHP_SELF']);
     <div class="nav-actions">
       <?php if ($_u): ?>
         <?php if ($_role === 'user' || $_role === 'developer'): ?>
-          <a href="cart.php" class="nav-icon" title="Cart">
-            <i class="fas fa-shopping-cart"></i>
-            <?php if ($_cc > 0): ?><span class="badge"><?= $_cc ?></span><?php endif; ?>
-          </a>
-          <a href="wishlist.php" class="nav-icon" title="Wishlist"><i class="fas fa-heart"></i></a>
-        <?php endif; ?>
+          
+            <?php endif; ?>
         <a href="profile.php" class="user-avatar" title="<?= e($_u['name']) ?>"><?= e(initials($_u['name'])) ?></a>
         <a href="logout.php" class="btn btn-secondary btn-sm">Logout</a>
       <?php else: ?>

@@ -13,6 +13,12 @@ $result = hybrid_recommendations($user ? $user['id'] : null, null, 5, true);
 $recommended = $result['games'] ?? $result;
 $scores      = $result['scores'] ?? [];
 
+// Keep only approved games
+$recommended = array_filter($recommended, function($g) {
+    return ($g['status'] ?? '') === 'approved';
+});
+$recommended = array_values($recommended);
+
 // Build name + score list for console
 $scoreList = [];
 foreach ($recommended as $g) {
@@ -31,11 +37,15 @@ usort($scoreList, function($a, $b) {
 // Keep only top 5
 $scoreList = array_slice($scoreList, 0, 5);
 
-// Popular / Trending games
+// Popular / Trending games (only approved)
 $popular = get_popular_games(8);
+$popular = array_filter($popular, function($g) {
+    return ($g['status'] ?? '') === 'approved';
+});
+$popular = array_values($popular);
 
-// Latest games
-$latest_stmt = $conn->query("SELECT * FROM games ORDER BY id DESC LIMIT 8");
+// Latest games (only approved)
+$latest_stmt = $conn->query("SELECT * FROM games WHERE status = 'approved' ORDER BY id DESC LIMIT 8");
 $latest = $latest_stmt ? $latest_stmt->fetch_all(MYSQLI_ASSOC) : [];
 ?>
 <!DOCTYPE html>
@@ -222,7 +232,7 @@ img { max-width: 100%; display: block; }
         <a href="dev-manage-games.php">My Games</a>
         <a href="dev-sales.php">Sales</a>
         <a href="index.php" class="active">Store</a>
-        <a href="library.php">Library</a>
+       
       <?php elseif ($_role === 'user'): ?>
         <a href="index.php" class="active">Home</a>
         <a href="games.php">Games</a>
@@ -242,7 +252,9 @@ img { max-width: 100%; display: block; }
             <i class="fas fa-shopping-cart"></i>
             <?php if ($_cc > 0): ?><span class="badge"><?= $_cc ?></span><?php endif; ?>
           </a>
-          <a href="wishlist.php" class="nav-icon" title="Wishlist"><i class="fas fa-heart"></i></a>
+          <a href="wishlist.php" class="nav-icon" title="Wishlist">
+            <i class="fas fa-heart"></i>
+          </a>
         <?php endif; ?>
         <a href="profile.php" class="user-avatar" title="<?= e($user['name']) ?>"><?= e(initials($user['name'])) ?></a>
         <a href="logout.php" class="btn btn-secondary btn-sm">Logout</a>
@@ -260,15 +272,11 @@ img { max-width: 100%; display: block; }
     <div class="hero-content">
       <h1>Discover Your Next Favorite Game</h1>
       <p>
-        Explore games with smart recommendations powered by 
-        <strong class="text-cyan">Hybrid Filtering</strong> — Series + Content-Based + Collaborative Filtering.
+        Explore a wide collection of games and find something you'll love to play.
       </p>
       <div class="hero-actions">
         <a href="games.php" class="btn btn-primary btn-lg">
           <i class="fas fa-gamepad"></i> Browse All Games
-        </a>
-        <a href="algorithm.php" class="btn btn-secondary btn-lg">
-          <i class="fas fa-brain"></i> How Recommendations Work
         </a>
       </div>
     </div>
@@ -315,7 +323,7 @@ img { max-width: 100%; display: block; }
   <div style="background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 2.5rem; text-align: center; margin-top: 1rem;">
     <h2 style="font-size: 1.6rem; margin-bottom: 0.75rem;">Ready to explore more?</h2>
     <p class="text-muted" style="margin-bottom: 1.5rem; max-width: 500px; margin-left: auto; margin-right: auto;">
-      Browse the full catalog or let our Hybrid Recommendation System suggest games just for you.
+      Browse the full catalog and find your next favorite game.
     </p>
     <a href="games.php" class="btn btn-primary btn-lg">
       <i class="fas fa-search"></i> Explore All Games
@@ -329,9 +337,7 @@ img { max-width: 100%; display: block; }
 </footer>
 
 <script>
-  // Top 5 Recommended Games (Name + Score) - High to Low
   const topScores = <?= json_encode($scoreList, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) ?>;
-
   console.log("%c🎯 Top 5 Recommended Games (by Similarity Score)", "color: #00e5ff; font-weight: bold; font-size: 14px;");
   console.table(topScores);
   console.log("Higher score = better match");

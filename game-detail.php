@@ -2,20 +2,104 @@
 include "config.php";
 $user = current_user();
 $id = (int)($_GET['id'] ?? 0);
+
 $res = $conn->query("SELECT g.*, u.name AS dev_name FROM games g LEFT JOIN users u ON g.developer_id=u.id WHERE g.id=$id");
 if (!$res || $res->num_rows == 0) {
     header("Location: games.php");
     exit();
 }
 $g = $res->fetch_assoc();
+
 $owned = false;
 $in_cart = false;
 $in_wish = false;
+$user_review = null;
+
 if ($user) {
     $uid = (int)$user['id'];
     $owned = $conn->query("SELECT id FROM library WHERE user_id=$uid AND game_id=$id")->num_rows > 0;
     $in_cart = $conn->query("SELECT id FROM cart WHERE user_id=$uid AND game_id=$id")->num_rows > 0;
     $in_wish = $conn->query("SELECT id FROM wishlist WHERE user_id=$uid AND game_id=$id")->num_rows > 0;
+
+    // Check if user already reviewed this game
+    $rv = $conn->query("SELECT * FROM reviews WHERE user_id=$uid AND game_id=$id LIMIT 1");
+    if ($rv && $rv->num_rows > 0) {
+        $user_review = $rv->fetch_assoc();
+    }
+}
+
+// ============ HANDLE REVIEW SUBMIT ============
+$review_msg = '';
+$review_error = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submit_review']) && $user) {
+    $uid = (int)$user['id'];
+    $rating = (int)($_POST['rating'] ?? 0);
+    $comment = trim($_POST['comment'] ?? '');
+
+    if ($rating < 1 || $rating > 5) {
+        $review_error = "Please select a rating between 1 and 5.";
+    } elseif (empty($comment)) {
+        $review_error = "Please write a short comment.";
+    } else {
+        // Optional: only allow review if user owns the game
+        // Remove this block if you want anyone logged-in to review
+        if (!$owned) {
+            $review_error = "You must own this game to leave a review.";
+        } else {
+            if ($user_review) {
+                // Update existing review
+                $stmt = $conn->prepare("UPDATE reviews SET rating=?, comment=?, created_at=NOW() WHERE id=?");
+                $stmt->bind_param("isi", $rating, $comment, $user_review['id']);
+                $stmt->execute();
+                $review_msg = "Your review has been updated!";
+            } else {
+                // Insert new review
+                $stmt = $conn->prepare("INSERT INTO reviews (user_id, game_id, rating, comment) VALUES (?,?,?,?)");
+                $stmt->bind_param("iiis", $uid, $id, $rating, $comment);
+                $stmt->execute();
+                $review_msg = "Thank you for your review!";
+            }
+            // Refresh user review data
+            $rv = $conn->query("SELECT * FROM reviews WHERE user_id=$uid AND game_id=$id LIMIT 1");
+            $user_review = $rv->fetch_assoc();
+        }
+    }
+}
+
+// ============ FETCH ALL REVIEWS + AVERAGE ============
+$reviews = [];
+$avg_rating = 0;
+$total_reviews = 0;
+
+$rev_res = $conn->query("
+    SELECT r.*, u.name AS user_name 
+    FROM reviews r 
+    JOIN users u ON r.user_id = u.id 
+    WHERE r.game_id = $id 
+    ORDER BY r.created_at DESC
+");
+
+if ($rev_res) {
+    while ($row = $rev_res->fetch_assoc()) {
+        $reviews[] = $row;
+    }
+    $total_reviews = count($reviews);
+    if ($total_reviews > 0) {
+        $sum = array_sum(array_column($reviews, 'rating'));
+        $avg_rating = round($sum / $total_reviews, 1);
+    }
+}
+
+function stars($rating) {
+    $full = floor($rating);
+    $half = ($rating - $full) >= 0.5 ? 1 : 0;
+    $empty = 5 - $full - $half;
+    $html = '';
+    for ($i = 0; $i < $full; $i++) $html .= '<i class="fas fa-star" style="color:#f59e0b;"></i>';
+    if ($half) $html .= '<i class="fas fa-star-half-alt" style="color:#f59e0b;"></i>';
+    for ($i = 0; $i < $empty; $i++) $html .= '<i class="far fa-star" style="color:#64748b;"></i>';
+    return $html;
 }
 ?>
 <!DOCTYPE html>
@@ -146,42 +230,6 @@ img { max-width: 100%; display: block; }
   border-radius: var(--radius);
   padding: 1.5rem;
 }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 1.5rem;
-}
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
-.grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.25rem; }
-
-/* Game card */
-.game-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  transition: var(--transition);
-}
-.game-card:hover {
-  transform: translateY(-6px);
-  border-color: var(--accent-cyan);
-  box-shadow: 0 12px 30px rgba(0,229,255,0.12);
-}
-.game-cover {
-  height: 150px;
-  background: linear-gradient(135deg, #1a2038, #12172b);
-  display: flex; align-items: center; justify-content: center;
-  font-size: 3rem;
-  position: relative;
-  overflow: hidden;
-}
-.game-cover img { width: 100%; height: 100%; object-fit: cover; }
-.game-body { padding: 1.1rem; }
-.game-body h3 { font-size: 1.05rem; margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.game-meta { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.6rem; }
-.game-price { color: var(--accent-cyan); font-weight: 700; font-size: 1.1rem; }
-.game-price.free { color: var(--success); }
-.game-actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; flex-wrap: wrap; }
 
 /* Forms */
 .form-group { margin-bottom: 1.1rem; }
@@ -198,24 +246,6 @@ img { max-width: 100%; display: block; }
 }
 .form-control:focus { outline: none; border-color: var(--accent-cyan); box-shadow: 0 0 0 3px rgba(0,229,255,0.15); }
 textarea.form-control { min-height: 100px; resize: vertical; }
-select.form-control { cursor: pointer; }
-
-/* Auth box */
-.auth-wrapper {
-  min-height: calc(100vh - 80px);
-  display: flex; align-items: center; justify-content: center;
-  padding: 2rem 1rem;
-}
-.auth-box {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 2.5rem;
-  width: 100%;
-  max-width: 420px;
-}
-.auth-box h1 { text-align: center; margin-bottom: 0.5rem; font-size: 1.6rem; }
-.auth-box .subtitle { text-align: center; color: var(--text-secondary); margin-bottom: 1.75rem; font-size: 0.95rem; }
 
 /* Alerts */
 .alert {
@@ -226,85 +256,50 @@ select.form-control { cursor: pointer; }
 }
 .alert-error { background: rgba(239,68,68,0.15); color: #fca5a5; border: 1px solid rgba(239,68,68,0.3); }
 .alert-success { background: rgba(34,197,94,0.15); color: #86efac; border: 1px solid rgba(34,197,94,0.3); }
-.alert-info { background: rgba(0,229,255,0.1); color: var(--accent-cyan); border: 1px solid rgba(0,229,255,0.25); }
 
-/* Tables */
-.table-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
-table { width: 100%; border-collapse: collapse; background: var(--bg-card); }
-th, td { padding: 0.95rem 1.1rem; text-align: left; border-bottom: 1px solid var(--border); }
-th { background: var(--bg-nav); color: var(--accent-cyan); font-weight: 600; font-size: 0.9rem; }
-tr:last-child td { border-bottom: none; }
-tr:hover td { background: var(--bg-card-hover); }
+/* Review specific */
+.rating-stars { display: flex; gap: 0.35rem; font-size: 1.4rem; }
+.rating-stars input { display: none; }
+.rating-stars label { cursor: pointer; color: #64748b; transition: 0.2s; }
+.rating-stars label:hover,
+.rating-stars label:hover ~ label,
+.rating-stars input:checked ~ label { color: #f59e0b; }
 
-/* Stats */
-.stat-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem;
-  text-align: center;
+.review-item {
+  border-bottom: 1px solid var(--border);
+  padding: 1.25rem 0;
 }
-.stat-card h2 { font-size: 1.9rem; color: var(--accent-cyan); margin-bottom: 0.3rem; }
-.stat-card p { color: var(--text-secondary); font-size: 0.9rem; }
-
-/* Hero */
-.hero {
-  text-align: center;
-  padding: 4.5rem 1.5rem 3.5rem;
-  background: radial-gradient(ellipse at top, rgba(124,58,237,0.15), transparent 60%);
+.review-item:last-child { border-bottom: none; }
+.review-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.4rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
-.hero h1 {
-  font-size: clamp(2rem, 5vw, 3rem);
-  margin-bottom: 1rem;
-  background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-.hero p { color: var(--text-secondary); max-width: 560px; margin: 0 auto 1.75rem; font-size: 1.1rem; }
-.hero-actions { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
-
-/* Filters / chips */
-.filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1.5rem; }
-.chip {
-  padding: 0.45rem 1rem;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 0.875rem;
-  color: var(--text-secondary);
-}
-.chip:hover, .chip.active {
-  background: var(--accent-cyan);
-  color: #0a0e1a;
-  border-color: var(--accent-cyan);
-}
-
-/* Sidebar layout for admin/dev */
-.dashboard-layout {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 1.5rem;
-  min-height: calc(100vh - 80px);
-}
-.sidebar {
-  background: var(--bg-nav);
-  border-right: 1px solid var(--border);
-  padding: 1.5rem 1rem;
-}
-.sidebar a {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.7rem 1rem;
-  border-radius: var(--radius-sm);
-  color: var(--text-secondary);
-  margin-bottom: 0.25rem;
-  font-size: 0.95rem;
-}
-.sidebar a:hover, .sidebar a.active {
-  background: var(--bg-card);
+.review-user {
+  font-weight: 600;
   color: var(--accent-cyan);
 }
-.main-content { padding: 1.5rem 1.5rem 3rem; }
+.review-date {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.avg-box {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+.avg-score {
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: var(--accent-cyan);
+  line-height: 1;
+}
+.avg-stars { font-size: 1.2rem; }
 
 /* Footer */
 .footer {
@@ -315,7 +310,6 @@ tr:hover td { background: var(--bg-card-hover); }
   font-size: 0.9rem;
 }
 
-/* Utilities */
 .text-center { text-align: center; }
 .text-muted { color: var(--text-muted); }
 .text-secondary { color: var(--text-secondary); }
@@ -333,10 +327,7 @@ tr:hover td { background: var(--bg-card-hover); }
 .gap-2 { gap: 1rem; }
 
 @media (max-width: 768px) {
-  .dashboard-layout { grid-template-columns: 1fr; }
-  .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
   .nav-links { display: none; }
-  .hero { padding: 3rem 1rem; }
 }
   </style>
 </head>
@@ -402,6 +393,7 @@ $_page = basename($_SERVER['PHP_SELF']);
 <div class="container page">
   <a href="games.php" class="text-cyan mb-2" style="display:inline-block">&larr; Back to Games</a>
 
+  <!-- GAME DETAIL CARD -->
   <div class="card" style="display:flex; gap:2rem; flex-wrap:wrap; align-items:stretch;">
     
     <!-- Left: Tall vertical image -->
@@ -426,6 +418,16 @@ $_page = basename($_SERVER['PHP_SELF']);
             <?= e($g['dev_name']) ?>
           </a>
         </p>
+      <?php endif; ?>
+
+      <!-- Average Rating under title -->
+      <?php if ($total_reviews > 0): ?>
+        <div style="display:flex; align-items:center; gap:0.6rem; margin-bottom:0.75rem;">
+          <span style="font-size:1.15rem;"><?= stars($avg_rating) ?></span>
+          <span class="text-secondary"><?= $avg_rating ?> (<?= $total_reviews ?> review<?= $total_reviews > 1 ? 's' : '' ?>)</span>
+        </div>
+      <?php else: ?>
+        <p class="text-muted" style="margin-bottom:0.75rem; font-size:0.9rem;">No reviews yet</p>
       <?php endif; ?>
 
       <p class="game-price <?= $g['price']==0?'free':'' ?>" style="font-size:1.5rem; margin:0.5rem 0;">
@@ -458,6 +460,94 @@ $_page = basename($_SERVER['PHP_SELF']);
         <?php endif; ?>
       </div>
     </div>
+  </div>
+
+  <!-- ===================== REVIEWS SECTION ===================== -->
+  <div class="card mt-3">
+    <h2 class="section-title">
+      <i class="fas fa-star" style="color:var(--warning);"></i> 
+      Player Reviews
+    </h2>
+
+    <!-- Average Rating Box -->
+    <?php if ($total_reviews > 0): ?>
+      <div class="avg-box">
+        <div class="avg-score"><?= $avg_rating ?></div>
+        <div>
+          <div class="avg-stars"><?= stars($avg_rating) ?></div>
+          <p class="text-secondary" style="margin-top:0.25rem;">Based on <?= $total_reviews ?> review<?= $total_reviews > 1 ? 's' : '' ?></p>
+        </div>
+      </div>
+    <?php endif; ?>
+
+    <!-- Messages -->
+    <?php if ($review_msg): ?>
+      <div class="alert alert-success"><?= e($review_msg) ?></div>
+    <?php endif; ?>
+    <?php if ($review_error): ?>
+      <div class="alert alert-error"><?= e($review_error) ?></div>
+    <?php endif; ?>
+
+    <!-- Review Form (only for logged-in users) -->
+    <?php if ($user): ?>
+      <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:var(--radius); padding:1.5rem; margin-bottom:2rem;">
+        <h3 style="margin-bottom:1rem; font-size:1.15rem;">
+          <?= $user_review ? 'Update Your Review' : 'Write a Review' ?>
+        </h3>
+
+        <?php if (!$owned): ?>
+          <p class="text-secondary mb-2">
+            <i class="fas fa-info-circle"></i> You need to own this game to leave a review.
+          </p>
+        <?php else: ?>
+          <form method="POST">
+            <div class="form-group">
+              <label>Your Rating</label>
+              <div class="rating-stars" style="flex-direction:row-reverse; justify-content:flex-end;">
+                <?php for ($i = 5; $i >= 1; $i--): ?>
+                  <input type="radio" name="rating" id="star<?= $i ?>" value="<?= $i ?>" 
+                         <?= ($user_review && (int)$user_review['rating'] === $i) ? 'checked' : '' ?> required>
+                  <label for="star<?= $i ?>"><i class="fas fa-star"></i></label>
+                <?php endfor; ?>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="comment">Your Comment</label>
+              <textarea name="comment" id="comment" class="form-control" rows="4" 
+                        placeholder="Share your experience with this game..." required><?= $user_review ? e($user_review['comment']) : '' ?></textarea>
+            </div>
+
+            <button type="submit" name="submit_review" class="btn btn-primary">
+              <i class="fas fa-paper-plane"></i> 
+              <?= $user_review ? 'Update Review' : 'Submit Review' ?>
+            </button>
+          </form>
+        <?php endif; ?>
+      </div>
+    <?php else: ?>
+      <div class="alert" style="background:rgba(0,229,255,0.08); border:1px solid rgba(0,229,255,0.2); color:var(--accent-cyan);">
+        <a href="login.php" class="text-cyan" style="text-decoration:underline;">Login</a> to write a review.
+      </div>
+    <?php endif; ?>
+
+    <!-- List of Reviews -->
+    <?php if (empty($reviews)): ?>
+      <p class="text-muted text-center" style="padding:2rem 0;">No reviews yet. Be the first to share your thoughts!</p>
+    <?php else: ?>
+      <?php foreach ($reviews as $rev): ?>
+        <div class="review-item">
+          <div class="review-header">
+            <div>
+              <span class="review-user"><?= e($rev['user_name']) ?></span>
+              <span style="margin-left:0.6rem;"><?= stars($rev['rating']) ?></span>
+            </div>
+            <span class="review-date"><?= date('M d, Y', strtotime($rev['created_at'])) ?></span>
+          </div>
+          <p style="color:var(--text-secondary); line-height:1.6;"><?= nl2br(e($rev['comment'])) ?></p>
+        </div>
+      <?php endforeach; ?>
+    <?php endif; ?>
   </div>
 </div>
 

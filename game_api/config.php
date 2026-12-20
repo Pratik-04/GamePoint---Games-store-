@@ -9,6 +9,7 @@ $DB_PASS = '';          // XAMPP default (empty)
 $GAMES = [
     'fighter' => 8,     // GamePoint Fighter
     'froza'   => 12,     // Froza Horaizon 6
+    'streets' => 3,
     // add a new game later:  'mygame' => 7,
 ];
 // ========================================================
