@@ -355,7 +355,7 @@ $_page = basename($_SERVER['PHP_SELF']);
         <a href="admin-users.php" class="<?= $_page=='admin-users.php'?'active':'' ?>">Users</a>
         <a href="admin-orders.php" class="<?= $_page=='admin-orders.php'?'active':'' ?>">Orders</a>
         <a href="admin-categories.php" class="<?= $_page=='admin-categories.php'?'active':'' ?>">Categories</a>
-        <a href="index.php">Store</a>
+        <a href="games.php">Store</a>
       <?php elseif ($_role === 'developer'): ?>
         <a href="dev-dashboard.php" class="<?= $_page=='dev-dashboard.php'?'active':'' ?>">Dashboard</a>
         <a href="dev-add-game.php" class="<?= $_page=='dev-add-game.php'?'active':'' ?>">Add Game</a>
